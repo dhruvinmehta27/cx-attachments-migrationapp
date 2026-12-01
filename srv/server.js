@@ -3,6 +3,7 @@ const path = require('path');
 const express = require('express');
 const archiver = require('archiver');
 const c4c = require('./lib/c4c-client');
+const userC4C = require('./lib/c4c-user-client');
 const { resolveQueryAccounts, resolveAccountsBatch } = require('./lib/query-accounts');
 
 const BATCH_SIZE = 500;
@@ -99,6 +100,56 @@ async function streamRFQsZip(res, rfqs, archiveName) {
   await archive.finalize();
 }
 
+/** Extract the logged-in user's JWT from the forwarded Authorization header. */
+function getJwt(req) {
+  const h = req.headers.authorization || req.headers.Authorization || '';
+  const m = String(h).match(/^Bearer\s+(.+)$/i);
+  return m ? m[1] : null;
+}
+
+/** A C4C ObjectID is hex; keep ids tight and safe for use in a URL path. */
+const VALID_OBJECTID = /^[0-9A-Za-z]{1,70}$/;
+
+/** Map a mapped attachment row to the fields the panel UI shows. */
+function toPanelRow(r, type, parentId) {
+  return {
+    id: r.ObjectID,
+    fileName: r.Name,
+    mimeType: r.MimeType,
+    fileSizeKB: r.SizeInkB,
+    documentType: r.TypeCodeText,
+    createdAt: r.CreatedOn,
+    createdBy: r.CreatedBy,
+    downloadUrl: `/migration/panel/${type}/${parentId}/download/${r.ObjectID}`,
+  };
+}
+
+/** Stream a zip of one record's attachments (as the given user). */
+async function streamRecordZip(res, jwt, type, parentId, archiveName) {
+  const rows = await userC4C.listAttachments(jwt, type, parentId, { includeBinary: true });
+  res.setHeader('Content-Type', 'application/zip');
+  res.setHeader('Content-Disposition', `attachment; filename="${safeName(archiveName, 'attachments')}.zip"`);
+  const archive = archiver('zip', { zlib: { level: 0 } });
+  archive.on('warning', err => cds.log('panel').warn(err));
+  archive.on('error', err => { cds.log('panel').error(err); res.destroy(err); });
+  archive.pipe(res);
+  const used = new Set();
+  for (const att of rows) {
+    let name = safeName(att.Name, att.ObjectID);
+    if (used.has(name)) {
+      const dot = name.lastIndexOf('.');
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : '';
+      let i = 2;
+      while (used.has(`${base} (${i})${ext}`)) i++;
+      name = `${base} (${i})${ext}`;
+    }
+    used.add(name);
+    archive.append(userC4C.decodeBinary(att.Binary), { name });
+  }
+  await archive.finalize();
+}
+
 cds.on('bootstrap', (app) => {
   // Download one account's attachments, foldered by Account ID.
   app.get('/migration/download/account/:objectID', async (req, res) => {
@@ -191,6 +242,81 @@ cds.on('bootstrap', (app) => {
       if (!res.headersSent) res.status(502).send(`Download failed: ${e.message}`);
     }
   });
+
+  // ---- Embedded C4C attachments panel (per-user) -----------------------
+  // Backs app/panel: list / download / upload a single record's attachments,
+  // calling C4C AS the logged-in user (principal propagation). The record type
+  // and ObjectID come from the C4C mashup URL (?type=&id=).
+  //
+  // Auth: these run as the user, so a forwarded user JWT is required. When the
+  // app is deployed with the approuter in xsuaa mode the token is present; a
+  // missing token yields 401 rather than silently using a technical user.
+
+  const panelAuth = (req, res) => {
+    const type = String(req.params.type || '').toLowerCase();
+    const id = String(req.params.id || '');
+    if (!userC4C.TYPES[type]) { res.status(400).json({ error: `Unknown type "${type}"` }); return null; }
+    if (!VALID_OBJECTID.test(id)) { res.status(400).json({ error: 'Invalid record id' }); return null; }
+    const jwt = getJwt(req);
+    if (!jwt) { res.status(401).json({ error: 'Not authenticated' }); return null; }
+    return { type, id, jwt };
+  };
+
+  const panelError = (res, e, action) => {
+    const status = e?.statusCode || e?.response?.status || e?.status || 502;
+    cds.log('panel').warn(`${action}: ${e.message}`);
+    if (!res.headersSent) res.status(Number(status) >= 400 && Number(status) < 600 ? Number(status) : 502)
+      .json({ error: `${action} failed: ${e.message}` });
+  };
+
+  // List a record's attachments (metadata only).
+  app.get('/migration/panel/:type/:id/attachments', async (req, res) => {
+    const ctx = panelAuth(req, res); if (!ctx) return;
+    try {
+      const rows = await userC4C.listAttachments(ctx.jwt, ctx.type, ctx.id);
+      res.json({ type: ctx.type, id: ctx.id, count: rows.length, attachments: rows.map(r => toPanelRow(r, ctx.type, ctx.id)) });
+    } catch (e) { panelError(res, e, 'List attachments'); }
+  });
+
+  // Download one attachment.
+  app.get('/migration/panel/:type/:id/download/:attId', async (req, res) => {
+    const ctx = panelAuth(req, res); if (!ctx) return;
+    const attId = String(req.params.attId || '');
+    if (!VALID_OBJECTID.test(attId)) return res.status(400).send('Invalid attachment id');
+    try {
+      const att = await userC4C.getAttachment(ctx.jwt, ctx.type, ctx.id, attId, { includeBinary: true });
+      if (!att) return res.status(404).send('Attachment not found.');
+      const buf = userC4C.decodeBinary(att.Binary);
+      res.setHeader('Content-Type', att.MimeType || 'application/octet-stream');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName(att.Name, att.ObjectID)}"`);
+      res.end(buf);
+    } catch (e) { panelError(res, e, 'Download'); }
+  });
+
+  // Download all of a record's attachments as a zip.
+  app.get('/migration/panel/:type/:id/download-all', async (req, res) => {
+    const ctx = panelAuth(req, res); if (!ctx) return;
+    try {
+      await streamRecordZip(res, ctx.jwt, ctx.type, ctx.id, `${ctx.type}_${ctx.id}`);
+    } catch (e) { panelError(res, e, 'Download all'); }
+  });
+
+  // Upload a new attachment. Body is the raw file bytes; file name comes from
+  // the X-File-Name header, mime type from Content-Type.
+  app.post('/migration/panel/:type/:id/upload',
+    express.raw({ type: () => true, limit: '60mb' }),
+    async (req, res) => {
+      const ctx = panelAuth(req, res); if (!ctx) return;
+      const name = decodeURIComponent(String(req.headers['x-file-name'] || '')).trim();
+      if (!name) return res.status(400).json({ error: 'Missing X-File-Name header' });
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ error: 'Empty file' });
+      const mimeType = String(req.headers['content-type'] || '').split(';')[0] || undefined;
+      try {
+        const created = await userC4C.uploadAttachment(ctx.jwt, ctx.type, ctx.id, { name, mimeType, buffer });
+        res.json({ status: 'uploaded', id: created?.ObjectID, name });
+      } catch (e) { panelError(res, e, 'Upload'); }
+    });
 
   // ---- Bulk-delete tool (local/admin only) -----------------------------
   // A self-contained page (paste/upload a list, delete with live per-row

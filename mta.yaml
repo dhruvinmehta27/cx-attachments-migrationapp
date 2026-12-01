@@ -74,6 +74,9 @@ modules:
         - name: rfqapp
           artifacts: [ "*" ]
           target-path: resources/rfq-ui
+        - name: panelapp
+          artifacts: [ "*" ]
+          target-path: resources/panel
     requires:
       - name: cx-attachments-migrationapp-auth
       - name: srv-api
@@ -129,6 +132,17 @@ modules:
         - npm install
         - npm run build:cf
         - rm -rf node_modules
+      supported-platforms: []
+
+  # Lightweight static panel embedded in C4C object screens (no UI5 build).
+  - name: panelapp
+    type: html5
+    path: app/panel
+    build-parameters:
+      build-result: dist
+      builder: custom
+      commands:
+        - npm run build:cf
       supported-platforms: []
 
 resources:

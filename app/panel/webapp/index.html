@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Attachments</title>
+  <style>
+    :root {
+      --bg: #ffffff; --fg: #1d2d3e; --muted: #5b6b7b; --line: #e3e7eb;
+      --accent: #0a6ed1; --accent-fg: #ffffff;
+      --row: #f7f8fa; --danger: #bb0000; --ok: #107e3e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #1a2733; --fg: #e9eef3; --muted: #a6b4c2; --line: #2b3a49;
+        --accent: #4db1ff; --accent-fg: #06202e; --row: #203040; --danger: #ff8a8a; --ok: #5fd08a;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #1a2733; --fg: #e9eef3; --muted: #a6b4c2; --line: #2b3a49;
+      --accent: #4db1ff; --accent-fg: #06202e; --row: #203040; --danger: #ff8a8a; --ok: #5fd08a;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      background: var(--bg); color: var(--fg);
+      font: 14px/1.45 "72", "72full", Arial, Helvetica, sans-serif;
+      padding: 12px 16px;
+    }
+    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+    h1 { font-size: 15px; margin: 0; font-weight: 600; }
+    .sub { color: var(--muted); font-size: 12px; }
+    .spacer { flex: 1 1 auto; }
+    button, .btn {
+      font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
+      border-radius: 6px; padding: 6px 12px; cursor: pointer;
+    }
+    button.secondary { background: transparent; color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    .uploader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+    tbody tr:nth-child(even) { background: var(--row); }
+    td.num { text-align: right; white-space: nowrap; }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .msg { padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; display: none; }
+    .msg.err { display: block; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+    .msg.ok  { display: block; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+    .empty { color: var(--muted); padding: 24px 10px; text-align: center; }
+    .status { font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="title">Attachments</h1>
+    <span class="sub" id="subtitle"></span>
+    <span class="spacer"></span>
+    <button class="secondary" id="refreshBtn" type="button">Refresh</button>
+    <button class="secondary" id="zipBtn" type="button">Download all (zip)</button>
+  </header>
+
+  <div class="msg" id="msg" role="status"></div>
+
+  <div class="uploader">
+    <input type="file" id="fileInput" multiple />
+    <button id="uploadBtn" type="button">Upload</button>
+    <span class="status" id="uploadStatus"></span>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>File name</th>
+        <th>Type</th>
+        <th class="num">Size (KB)</th>
+        <th>Created by</th>
+        <th>Created on</th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="empty" id="empty" hidden>No documents yet.</div>
+
+  <script>
+    (function () {
+      "use strict";
+      var q = new URLSearchParams(location.search);
+      var type = (q.get("type") || "").toLowerCase();
+      var id = q.get("id") || "";
+      var VALID_TYPES = ["account", "opportunity", "quote", "rfq"];
+      var LABEL = { account: "Account", opportunity: "Opportunity", quote: "Sales Quote", rfq: "RFQ" };
+      var base = "/migration/panel/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
+
+      var $ = function (sel) { return document.querySelector(sel); };
+      var msgEl = $("#msg");
+      function msg(text, kind) {
+        msgEl.textContent = text || "";
+        msgEl.className = "msg" + (text ? " " + (kind || "err") : "");
+      }
+      function fmtDate(v) {
+        if (!v) return "";
+        // OData v2 dates arrive as /Date(ms)/ or ISO strings.
+        var m = String(v).match(/\/Date\((\d+)/);
+        var d = m ? new Date(Number(m[1])) : new Date(v);
+        return isNaN(d) ? String(v) : d.toLocaleString();
+      }
+      function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+
+      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
+        $("#title").textContent = "Attachments";
+        msg("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".", "err");
+        $("#uploadBtn").disabled = true; $("#zipBtn").disabled = true; $("#refreshBtn").disabled = true;
+        return;
+      }
+
+      $("#title").textContent = (LABEL[type] || type) + " documents";
+      $("#subtitle").textContent = id;
+      $("#zipBtn").onclick = function () { location.href = base + "/download-all"; };
+      $("#refreshBtn").onclick = load;
+      $("#uploadBtn").onclick = uploadAll;
+
+      function renderError(res) {
+        return res.json().then(function (j) { throw new Error((j && j.error) || ("HTTP " + res.status)); },
+          function () { throw new Error("HTTP " + res.status); });
+      }
+
+      function load() {
+        msg("");
+        $("#rows").innerHTML = "";
+        $("#empty").hidden = true;
+        return fetch(base + "/attachments", { headers: { Accept: "application/json" } })
+          .then(function (r) { return r.ok ? r.json() : renderError(r); })
+          .then(function (data) {
+            var list = (data && data.attachments) || [];
+            if (!list.length) { $("#empty").hidden = false; return; }
+            var html = list.map(function (a) {
+              return "<tr>" +
+                '<td><a href="' + base + "/download/" + encodeURIComponent(a.id) + '">' + esc(a.fileName || a.id) + "</a></td>" +
+                "<td>" + esc(a.documentType || "") + "</td>" +
+                '<td class="num">' + esc(a.fileSizeKB != null ? a.fileSizeKB : "") + "</td>" +
+                "<td>" + esc(a.createdBy || "") + "</td>" +
+                "<td>" + esc(fmtDate(a.createdAt)) + "</td>" +
+                "</tr>";
+            }).join("");
+            $("#rows").innerHTML = html;
+          })
+          .catch(function (e) { msg(e.message, "err"); });
+      }
+
+      // Approuter CSRF: fetch a token (reused for the POST uploads).
+      function csrfToken() {
+        return fetch(base + "/attachments", { headers: { "x-csrf-token": "fetch" } })
+          .then(function (r) { return r.headers.get("x-csrf-token") || ""; })
+          .catch(function () { return ""; });
+      }
+
+      function uploadOne(file, token) {
+        return fetch(base + "/upload", {
+          method: "POST",
+          headers: {
+            "x-csrf-token": token,
+            "x-file-name": encodeURIComponent(file.name),
+            "Content-Type": file.type || "application/octet-stream"
+          },
+          body: file
+        }).then(function (r) { return r.ok ? r.json() : renderError(r); });
+      }
+
+      function uploadAll() {
+        var files = Array.prototype.slice.call($("#fileInput").files || []);
+        if (!files.length) { msg("Choose one or more files first.", "err"); return; }
+        $("#uploadBtn").disabled = true;
+        msg("");
+        var done = 0, failed = 0;
+        $("#uploadStatus").textContent = "Uploading 0/" + files.length + "…";
+        csrfToken().then(function (token) {
+          // Upload sequentially to keep it gentle on C4C and attributable.
+          return files.reduce(function (p, file) {
+            return p.then(function () {
+              return uploadOne(file, token).then(function () { done++; }, function () { failed++; })
+                .then(function () { $("#uploadStatus").textContent = "Uploading " + (done + failed) + "/" + files.length + "…"; });
+            });
+          }, Promise.resolve());
+        }).then(function () {
+          $("#uploadBtn").disabled = false;
+          $("#fileInput").value = "";
+          $("#uploadStatus").textContent = "";
+          if (failed) msg(done + " uploaded, " + failed + " failed.", failed === files.length ? "err" : "ok");
+          else msg(done + " file" + (done === 1 ? "" : "s") + " uploaded.", "ok");
+          load();
+        });
+      }
+
+      load();
+    })();
+  </script>
+</body>
+</html>

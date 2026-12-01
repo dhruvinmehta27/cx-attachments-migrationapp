@@ -1,0 +1,9 @@
+{
+  "name": "cx-attachments-panel",
+  "version": "1.0.0",
+  "description": "Lightweight attachments panel embedded in C4C object screens (per account/opportunity/rfq/quote).",
+  "private": true,
+  "scripts": {
+    "build:cf": "rm -rf dist && mkdir -p dist && cp -r webapp/* dist/"
+  }
+}

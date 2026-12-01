@@ -1,8 +1,19 @@
 {
   "welcomeFile": "/migration-ui/index.html",
-  "authenticationMethod": "none",
+  "authenticationMethod": "route",
   "sessionTimeout": 120,
   "routes": [
+    {
+      "source": "^/migration/panel/(.*)$",
+      "destination": "srv-api",
+      "authenticationType": "xsuaa",
+      "csrfProtection": true
+    },
+    {
+      "source": "^/panel/(.*)$",
+      "localDir": "resources",
+      "authenticationType": "xsuaa"
+    },
     {
       "source": "^/migration/(.*)$",
       "destination": "srv-api",
