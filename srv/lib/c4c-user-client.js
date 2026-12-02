@@ -20,6 +20,10 @@
 // mapped by email). Override with C4C_PP_DESTINATION per environment
 // (e.g. C4C_QUA_OBO for the QA tenant).
 const PP_DESTINATION = process.env.C4C_PP_DESTINATION || 'C4C_PRD_OBO';
+// Local/standalone fallback: when there is no user JWT (dev/hybrid — no login),
+// call C4C via the technical-user destination so the panel can be run and seen
+// without the full OBO login. Production always has a JWT and uses OBO.
+const TECH_DESTINATION = process.env.C4C_TECH_DESTINATION || 'C4C_PROD_HARDCODED';
 
 const STD = '/sap/c4c/odata/v1/c4codataapi';
 const ZRFQ = '/sap/c4c/odata/cust/v1/zrfq';
@@ -81,11 +85,15 @@ function decodeBinary(binary) {
   return Buffer.from(String(binary), 'base64');
 }
 
-/** Low-level C4C call as the given user (principal propagation). */
+/** Low-level C4C call. With a user JWT → OBO (principal propagation); without
+ *  one (local/standalone) → the technical-user destination. */
 async function call(jwt, { method, url, data, headers }) {
   const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
+  const destination = jwt
+    ? { destinationName: PP_DESTINATION, jwt }
+    : { destinationName: TECH_DESTINATION };
   return executeHttpRequest(
-    { destinationName: PP_DESTINATION, jwt },
+    destination,
     {
       method,
       url,

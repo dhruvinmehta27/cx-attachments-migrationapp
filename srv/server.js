@@ -252,13 +252,25 @@ cds.on('bootstrap', (app) => {
   // app is deployed with the approuter in xsuaa mode the token is present; a
   // missing token yields 401 rather than silently using a technical user.
 
+  const panelProd = (cds.env.profiles || []).includes('production') || process.env.NODE_ENV === 'production';
+
+  // Local standalone: serve the panel UI from the CAP server too, so it can be
+  // opened at /panel/index.html under `cds watch`. In production the approuter
+  // serves /panel from its bundled resources (this never runs there).
+  if (!panelProd) {
+    app.use('/panel', express.static(path.join(__dirname, '..', 'app', 'panel', 'webapp')));
+    cds.log('panel').info('Standalone panel served at /panel/index.html (dev/hybrid)');
+  }
+
   const panelAuth = (req, res) => {
     const type = String(req.params.type || '').toLowerCase();
     const id = String(req.params.id || '');
     if (!userC4C.TYPES[type]) { res.status(400).json({ error: `Unknown type "${type}"` }); return null; }
     if (!VALID_OBJECTID.test(id)) { res.status(400).json({ error: 'Invalid record id' }); return null; }
     const jwt = getJwt(req);
-    if (!jwt) { res.status(401).json({ error: 'Not authenticated' }); return null; }
+    // Production requires a real user (OBO). Dev/hybrid may run without a login,
+    // falling back to the technical destination so the panel can be run standalone.
+    if (!jwt && panelProd) { res.status(401).json({ error: 'Not authenticated' }); return null; }
     return { type, id, jwt };
   };
 
