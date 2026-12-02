@@ -90,6 +90,15 @@
       var id = q.get("id") || "";
       var VALID_TYPES = ["account", "opportunity", "quote", "rfq"];
       var LABEL = { account: "Account", opportunity: "Opportunity", quote: "Sales Quote", rfq: "RFQ" };
+      // Persist the record context across the MSAL login redirect — Azure returns
+      // to /panel/index.html WITHOUT the original query string.
+      try {
+        if (type && id) { sessionStorage.setItem("panel.type", type); sessionStorage.setItem("panel.id", id); }
+        else {
+          if (!type) type = (sessionStorage.getItem("panel.type") || "").toLowerCase();
+          if (!id) id = sessionStorage.getItem("panel.id") || "";
+        }
+      } catch (e) { /* private mode — fall back to URL only */ }
       var base = "/migration/panel/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
 
       var $ = function (s) { return document.querySelector(s); };
@@ -207,14 +216,16 @@
       }
 
       // ---- boot ----
-      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
-        gate("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".");
-        return;
-      }
       if (typeof msal === "undefined") { gate("Could not load the sign-in library (MSAL). Check your network/CSP."); return; }
 
+      // MSAL first: on the redirect return (no query string) it restores the
+      // original request URL, and sessionStorage backs up type/id either way.
       msalInit().then(function (ok) {
-        if (!ok) return; // redirecting to login
+        if (!ok) return; // redirecting to Azure (or MSAL navigating back)
+        if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
+          gate("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".");
+          return;
+        }
         showApp();
         msgEl = $("#msg");
         $("#title").textContent = (LABEL[type] || type) + " documents";
