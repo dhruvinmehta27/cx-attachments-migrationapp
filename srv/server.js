@@ -342,6 +342,30 @@ cds.on('bootstrap', (app) => {
       } catch (e) { panelError(res, e, 'Upload'); }
     });
 
+  // ---- Upload for the Fiori apps (technical user) ----------------------
+  // Backs the "Upload" action on the Accounts Object Page attachments table.
+  // Unlike the OBO panel above, this runs as the technical user (same mode as
+  // the app's existing Delete/Download), so it works in the public app. Body is
+  // the raw file bytes; file name from the X-File-Name header.
+  app.post('/migration/upload/:type/:id',
+    express.raw({ type: () => true, limit: '60mb' }),
+    async (req, res) => {
+      const type = String(req.params.type || '').toLowerCase();
+      const id = String(req.params.id || '');
+      if (!userC4C.TYPES[type]) return res.status(400).json({ error: `Unknown type "${type}"` });
+      if (!VALID_OBJECTID.test(id)) return res.status(400).json({ error: 'Invalid record id' });
+      const name = decodeURIComponent(String(req.headers['x-file-name'] || '')).trim();
+      if (!name) return res.status(400).json({ error: 'Missing X-File-Name header' });
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ error: 'Empty file' });
+      const mimeType = String(req.headers['content-type'] || '').split(';')[0] || undefined;
+      try {
+        // null JWT → userC4C uses the technical destination (C4C_PROD_HARDCODED).
+        const created = await userC4C.uploadAttachment(null, type, id, { name, mimeType, buffer });
+        res.json({ status: 'uploaded', id: created?.ObjectID, name });
+      } catch (e) { panelError(res, e, 'Upload'); }
+    });
+
   // ---- Bulk-delete tool (local/admin only) -----------------------------
   // A self-contained page (paste/upload a list, delete with live per-row
   // status) served at /delete-tool, backed by a single-attachment delete

@@ -119,6 +119,14 @@
                   "tableSettings": {
                     "type": "ResponsiveTable",
                     "personalization": { "sort": true, "filter": true, "column": true }
+                  },
+                  "actions": {
+                    "uploadAttachment": {
+                      "press": "cx.migration.attachments.ext.UploadAttachment.onUpload",
+                      "text": "Upload",
+                      "enabled": true,
+                      "requiresSelection": false
+                    }
                   }
                 }
               }
