@@ -150,9 +150,11 @@ async function uploadAttachment(jwt, type, parentId, { name, mimeType, buffer })
   // 400 if sent. Key-addressed create at the collection root (same shape delete
   // uses), with ParentObjectID linking it to the record.
   const body = { ParentObjectID: parentId, Name: name, Binary: b64 };
+  // NOTE: no $format (or any $ system query option) on a POST — C4C rejects
+  // writes that carry SystemQueryOptions. The Accept header selects JSON.
   const res = await call(jwt, {
     method: 'POST',
-    url: `${cfg.base}/${cfg.coll}?$format=json`,
+    url: `${cfg.base}/${cfg.coll}`,
     data: body,
     headers: { 'Content-Type': 'application/json' },
   });
