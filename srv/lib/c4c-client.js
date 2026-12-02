@@ -263,6 +263,9 @@ class C4CClient {
       quote: 'SalesQuoteAttachmentFolderCollection',
     }[t];
     if (!coll) throw Object.assign(new Error(`Unknown object type: ${type}`), { statusCode: 400 });
+    // Document type so the attachment shows in C4C's native Attachments tab
+    // (10001 = Standard Attachment). Override with C4C_ATTACHMENT_TYPECODE.
+    entries.TypeCode = process.env.C4C_ATTACHMENT_TYPECODE || '10001';
     const c4c = await this.connect();
     return c4c.run(INSERT.into(c4c.entities[coll]).entries(entries));
   }

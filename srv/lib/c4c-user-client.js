@@ -157,6 +157,10 @@ async function uploadAttachment(userJwt, type, parentId, { name, buffer }) {
   const cfg = typeConfig(type);
   const dest = await getDestination(userJwt);
   const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
+  const body = { ParentObjectID: parentId, Name: name, Binary: b64 };
+  // Document type so the attachment shows in C4C's native Attachments tab
+  // (10001 = Standard Attachment). Not set for the custom RFQ service.
+  if (String(type).toLowerCase() !== 'rfq') body.TypeCode = process.env.C4C_ATTACHMENT_TYPECODE || '10001';
   const { token, cookies } = await c4cCsrf(dest, cfg.base);
   const res = await fetch(`${dest.base}${cfg.base}/${cfg.coll}`, {
     method: 'POST',
@@ -167,7 +171,7 @@ async function uploadAttachment(userJwt, type, parentId, { name, buffer }) {
       ...(token ? { 'x-csrf-token': token } : {}),
       ...(cookies ? { Cookie: cookies } : {}),
     },
-    body: JSON.stringify({ ParentObjectID: parentId, Name: name, Binary: b64 }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) {
     const body = (await res.text()).slice(0, 500);
