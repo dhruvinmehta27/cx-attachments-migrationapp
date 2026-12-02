@@ -228,12 +228,13 @@ module.exports = class MigrationService extends cds.ApplicationService {
       this.before('migrate', 'Attachments', refuse);
     }
 
-    // Public mode: refuse every data-changing operation (especially C4C deletes
-    // and migrations) so an anonymous visitor can only browse and download.
+    // Public mode: refuse the bulk MIGRATION operations (large, irreversible
+    // movements to the target endpoint) so an anonymous visitor can't trigger
+    // them. Per-attachment Delete is allowed so files can be managed/cleaned up
+    // (incl. attachments that aren't visible in C4C's native tab). NOTE: this
+    // makes Delete a public endpoint until the app is locked down with IAS.
     if (PUBLIC_NO_AUTH) {
       const refusePublic = (req) => req.reject(403, 'This action is disabled while the app is public (read-only).');
-      this.before('deleteAttachment', 'Attachments', refusePublic);
-      this.before('deleteAllAttachments', 'Accounts', refusePublic);
       this.before('migrate', 'Attachments', refusePublic);
       this.before('migrateAttachments', 'Accounts', refusePublic);
       this.before('runMigration', 'SavedQueries', refusePublic);
