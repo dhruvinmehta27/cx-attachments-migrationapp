@@ -1,67 +1,35 @@
 'use strict';
 
 /**
- * Per-USER C4C access for the embedded attachments panel.
+ * Per-USER C4C access for the embedded attachments panel, via the SAME Azure AD
+ * OBO flow the dashboard app uses (CX_MCP_DATA/cx-dashboard-api).
  *
- * Unlike srv/lib/c4c-client.js (which uses the technical-user destination
- * C4C_PROD_HARDCODED for bulk/background work), this module calls C4C through a
- * PRINCIPAL-PROPAGATION destination (OAuth2SAMLBearerAssertion) using the
- * logged-in user's JWT, so reads/uploads run AS that user and uploads are
- * attributed to them in C4C.
+ * Auth chain (NO XSUAA exchange):
+ *   Azure AD access token (from MSAL in the browser, raw/unchanged)
+ *     → X-user-token header to the BTP Destination Service
+ *     → Destination C4C_PRD_OBO validates it (Azure AD JWKS), builds+signs a
+ *       SAML assertion, exchanges it at C4C's OAuth token endpoint
+ *     → returns a user-scoped C4C token in authTokens[0].value
+ *     → we call C4C OData directly with that token, AS the real user.
  *
- * It supports four object types, each with its own parent collection +
- * attachment navigation. Reads navigate from the parent; uploads POST to the
- * attachment collection (CSRF handled by the Cloud SDK's executeHttpRequest).
+ * This replaces the earlier (wrong) executeHttpRequest({jwt}) approach that
+ * passed an XSUAA token and failed with "Failed to build headers".
  */
 
-// Reuse the existing OBO (On-Behalf-Of / principal-propagation) destination that
-// the dashboard app and MCP already use: C4C_PRD_OBO
-// (OAuth2SAMLBearerAssertion → https://my332854-sso.crm.ondemand.com, user
-// mapped by email). Override with C4C_PP_DESTINATION per environment
-// (e.g. C4C_QUA_OBO for the QA tenant).
-const PP_DESTINATION = process.env.C4C_PP_DESTINATION || 'C4C_PRD_OBO';
-// Local/standalone fallback: when there is no user JWT (dev/hybrid — no login),
-// call C4C via the technical-user destination so the panel can be run and seen
-// without the full OBO login. Production always has a JWT and uses OBO.
-const TECH_DESTINATION = process.env.C4C_TECH_DESTINATION || 'C4C_PROD_HARDCODED';
+const OBO_DESTINATION = process.env.C4C_PP_DESTINATION || 'C4C_PRD_OBO';
 
 const STD = '/sap/c4c/odata/v1/c4codataapi';
 const ZRFQ = '/sap/c4c/odata/cust/v1/zrfq';
 
-// Fields common to the standard attachment-folder collections.
 const STD_FIELDS = ['ObjectID', 'ParentObjectID', 'Name', 'MimeType', 'DocumentLink',
   'TypeCodeText', 'SizeInkB', 'CreatedOn', 'CreatedBy'];
 
 const TYPES = {
-  account: {
-    base: STD,
-    parent: 'CorporateAccountCollection',
-    nav: 'CorporateAccountAttachmentFolder',
-    coll: 'CorporateAccountAttachmentFolderCollection',
-    fields: STD_FIELDS,
-  },
-  opportunity: {
-    base: STD,
-    parent: 'OpportunityCollection',
-    nav: 'OpportunityAttachmentFolder',
-    coll: 'OpportunityAttachmentFolderCollection',
-    fields: STD_FIELDS,
-  },
-  quote: {
-    base: STD,
-    parent: 'SalesQuoteCollection',
-    nav: 'SalesQuoteAttachmentFolder',
-    coll: 'SalesQuoteAttachmentFolderCollection',
-    fields: STD_FIELDS,
-  },
-  rfq: {
-    base: ZRFQ,
-    parent: 'RFQRootCollection',
-    nav: 'RFQAttachments',
-    coll: 'RFQAttachmentsCollection',
-    fields: ['ObjectID', 'ParentObjectID', 'RFQRootID', 'Name', 'MimeType', 'DocumentLink',
-      'TypeCodeText', 'SizeInkB', 'CreatedOn', 'CreatedBy', 'Title'],
-  },
+  account: { base: STD, parent: 'CorporateAccountCollection', nav: 'CorporateAccountAttachmentFolder', coll: 'CorporateAccountAttachmentFolderCollection', fields: STD_FIELDS },
+  opportunity: { base: STD, parent: 'OpportunityCollection', nav: 'OpportunityAttachmentFolder', coll: 'OpportunityAttachmentFolderCollection', fields: STD_FIELDS },
+  quote: { base: STD, parent: 'SalesQuoteCollection', nav: 'SalesQuoteAttachmentFolder', coll: 'SalesQuoteAttachmentFolderCollection', fields: STD_FIELDS },
+  rfq: { base: ZRFQ, parent: 'RFQRootCollection', nav: 'RFQAttachments', coll: 'RFQAttachmentsCollection',
+    fields: ['ObjectID', 'ParentObjectID', 'RFQRootID', 'Name', 'MimeType', 'DocumentLink', 'TypeCodeText', 'SizeInkB', 'CreatedOn', 'CreatedBy', 'Title'] },
 };
 
 function typeConfig(type) {
@@ -70,12 +38,70 @@ function typeConfig(type) {
   return cfg;
 }
 
+// ---- Destination Service (OBO) --------------------------------------------
+
+function destinationServiceCredentials() {
+  const vcap = JSON.parse(process.env.VCAP_SERVICES || '{}');
+  const binding = (vcap.destination || vcap.Destination || [])[0];
+  if (!binding || !binding.credentials) {
+    throw new Error('Destination service binding not found in VCAP_SERVICES');
+  }
+  return binding.credentials;
+}
+
+// client_credentials token for the Destination Service itself (cacheable).
+let svcToken = null;
+async function fetchDestinationServiceToken() {
+  if (svcToken && Date.now() < svcToken.expiresAt - 60_000) return svcToken.token;
+  const creds = destinationServiceCredentials();
+  const res = await fetch(`${creds.url.replace(/\/$/, '')}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: creds.clientid, client_secret: creds.clientsecret }),
+  });
+  if (!res.ok) throw new Error(`Destination service token failed (HTTP ${res.status})`);
+  const data = await res.json();
+  svcToken = { token: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
+  return svcToken.token;
+}
+
+/**
+ * Resolve C4C_PRD_OBO for the given user: pass the raw Azure AD token as
+ * X-user-token; the Destination Service returns the config plus a user-scoped
+ * C4C token in authTokens[0]. Returns { base, authHeader }.
+ */
+async function getDestination(userJwt) {
+  const creds = destinationServiceCredentials();
+  const tok = await fetchDestinationServiceToken();
+  const res = await fetch(
+    `${creds.uri.replace(/\/$/, '')}/destination-configuration/v1/destinations/${OBO_DESTINATION}`,
+    { headers: { Authorization: `Bearer ${tok}`, 'X-user-token': userJwt } }
+  );
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 400);
+    throw Object.assign(new Error(`Destination lookup '${OBO_DESTINATION}' failed (HTTP ${res.status}): ${body}`), { statusCode: res.status });
+  }
+  const dest = await res.json();
+  const authToken = dest.authTokens && dest.authTokens[0];
+  if (authToken?.error) {
+    if (/expired/i.test(authToken.error)) throw Object.assign(new Error('Your session has expired. Please sign in again.'), { statusCode: 401 });
+    throw Object.assign(new Error(`Authentication error: ${authToken.error}`), { statusCode: 403 });
+  }
+  if (!authToken?.value) throw new Error(`No auth token returned from destination ${OBO_DESTINATION}`);
+  return {
+    base: (dest.destinationConfiguration?.URL || '').replace(/\/+$/, ''),
+    authHeader: `${authToken.type || 'Bearer'} ${authToken.value}`,
+  };
+}
+
+// ---- C4C OData calls as the user ------------------------------------------
+
 function rowsOf(data) {
   if (!data) return [];
-  if (Array.isArray(data)) return data;
-  if (Array.isArray(data.value)) return data.value;
   if (data.d?.results) return data.d.results;
   if (data.d) return [data.d];
+  if (Array.isArray(data.value)) return data.value;
+  if (Array.isArray(data)) return data;
   return [];
 }
 
@@ -85,44 +111,36 @@ function decodeBinary(binary) {
   return Buffer.from(String(binary), 'base64');
 }
 
-/** Low-level C4C call. With a user JWT → OBO (principal propagation); without
- *  one (local/standalone) → the technical-user destination. */
-async function call(jwt, { method, url, data, headers }) {
-  const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
-  const destination = jwt
-    ? { destinationName: PP_DESTINATION, jwt }
-    : { destinationName: TECH_DESTINATION };
-  return executeHttpRequest(
-    destination,
-    {
-      method,
-      url,
-      data,
-      headers: { Accept: 'application/json', ...(headers || {}) },
-    },
-    // Let the SDK fetch a CSRF token for modifying requests automatically.
-    { fetchCsrfToken: method && method.toUpperCase() !== 'GET' }
-  );
+async function c4cGet(dest, path) {
+  const res = await fetch(`${dest.base}${path}`, { headers: { Authorization: dest.authHeader, Accept: 'application/json' } });
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 400);
+    throw Object.assign(new Error(`C4C GET ${path} failed (HTTP ${res.status}): ${body}`), { statusCode: res.status });
+  }
+  return res.json();
 }
 
-/**
- * List a record's attachments by navigating from its parent. Pages through the
- * collection so the full set is returned.
- * @param {string} jwt       the logged-in user's token
- * @param {string} type      account | opportunity | quote | rfq
- * @param {string} parentId  the parent record's C4C ObjectID
- */
-async function listAttachments(jwt, type, parentId, { onlyIDs, includeBinary } = {}) {
+/** Fetch a CSRF token + cookies for a write, using the user's OBO auth header. */
+async function c4cCsrf(dest, servicePath) {
+  const res = await fetch(`${dest.base}${servicePath}/`, {
+    headers: { Authorization: dest.authHeader, 'x-csrf-token': 'fetch', Accept: 'application/json' },
+  });
+  const token = res.headers.get('x-csrf-token') || '';
+  const cookies = (typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie')])
+    .filter(Boolean).map(c => String(c).split(';')[0]).join('; ');
+  return { token, cookies };
+}
+
+async function listAttachments(userJwt, type, parentId, { onlyIDs, includeBinary } = {}) {
   const cfg = typeConfig(type);
+  const dest = await getDestination(userJwt);
   const fields = includeBinary ? [...cfg.fields, 'Binary'] : cfg.fields;
-  const base =
-    `${cfg.base}/${cfg.parent}('${encodeURIComponent(parentId)}')/${cfg.nav}` +
-    `?$format=json&$select=${fields.join(',')}`;
+  const base = `${cfg.base}/${cfg.parent}('${encodeURIComponent(parentId)}')/${cfg.nav}?$format=json&$select=${fields.join(',')}`;
   const pageSize = 500;
   let rows = [];
   for (let skip = 0; ; skip += pageSize) {
-    const res = await call(jwt, { method: 'GET', url: `${base}&$top=${pageSize}&$skip=${skip}` });
-    const page = rowsOf(res.data);
+    const data = await c4cGet(dest, `${base}&$top=${pageSize}&$skip=${skip}`);
+    const page = rowsOf(data);
     rows = rows.concat(page);
     if (page.length < pageSize) break;
   }
@@ -130,35 +148,32 @@ async function listAttachments(jwt, type, parentId, { onlyIDs, includeBinary } =
   return rows;
 }
 
-/** Read one attachment (optionally with its binary) via the parent navigation. */
-async function getAttachment(jwt, type, parentId, attachmentId, { includeBinary } = {}) {
-  const [row] = await listAttachments(jwt, type, parentId, { onlyIDs: [attachmentId], includeBinary });
+async function getAttachment(userJwt, type, parentId, attachmentId, { includeBinary } = {}) {
+  const [row] = await listAttachments(userJwt, type, parentId, { onlyIDs: [attachmentId], includeBinary });
   return row || null;
 }
 
-/**
- * Upload a new attachment to a record. POSTs to the attachment collection with
- * the parent key set (the same key-addressed shape deletes require). Falls back
- * to posting through the parent navigation if the root POST is rejected.
- * @returns {Promise<object>} the created attachment row (incl. new ObjectID)
- */
-async function uploadAttachment(jwt, type, parentId, { name, mimeType, buffer }) {
+async function uploadAttachment(userJwt, type, parentId, { name, buffer }) {
   const cfg = typeConfig(type);
+  const dest = await getDestination(userJwt);
   const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
-  // Minimal create payload. C4C derives MimeType from the file name; several
-  // properties (MimeType, DocumentLink, …) are read-only on create and cause a
-  // 400 if sent. Key-addressed create at the collection root (same shape delete
-  // uses), with ParentObjectID linking it to the record.
-  const body = { ParentObjectID: parentId, Name: name, Binary: b64 };
-  // NOTE: no $format (or any $ system query option) on a POST — C4C rejects
-  // writes that carry SystemQueryOptions. The Accept header selects JSON.
-  const res = await call(jwt, {
+  const { token, cookies } = await c4cCsrf(dest, cfg.base);
+  const res = await fetch(`${dest.base}${cfg.base}/${cfg.coll}`, {
     method: 'POST',
-    url: `${cfg.base}/${cfg.coll}`,
-    data: body,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: dest.authHeader,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      ...(token ? { 'x-csrf-token': token } : {}),
+      ...(cookies ? { Cookie: cookies } : {}),
+    },
+    body: JSON.stringify({ ParentObjectID: parentId, Name: name, Binary: b64 }),
   });
-  return rowsOf(res.data)[0] || res.data?.d || res.data || {};
+  if (!res.ok) {
+    const body = (await res.text()).slice(0, 500);
+    throw Object.assign(new Error(`C4C create attachment failed (HTTP ${res.status}): ${body}`), { statusCode: res.status });
+  }
+  return rowsOf(await res.json())[0] || {};
 }
 
 module.exports = {
@@ -168,5 +183,5 @@ module.exports = {
   getAttachment,
   uploadAttachment,
   decodeBinary,
-  _internals: { rowsOf, call },
+  _internals: { getDestination, rowsOf },
 };

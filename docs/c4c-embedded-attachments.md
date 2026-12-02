@@ -51,11 +51,24 @@ asymmetry the bulk tooling already handles.
 5. **Framing** — the approuter is configured to allow being iframed by the C4C
    origin (`frame-ancestors https://my332854.crm.ondemand.com`).
 
+> **OBO is Azure AD, not IAS/XSUAA.** The dashboard logs users in with **MSAL
+> (Azure AD)** and sends that Azure token to its API, which forwards it to the
+> Destination Service as `X-user-token`; the `C4C_PRD_OBO` destination validates
+> it against Azure AD JWKS and exchanges it (SAML bearer) for a user-scoped C4C
+> token. The panel now does exactly this (MSAL in `app/panel`, OBO in
+> `srv/lib/c4c-user-client.js`) — it does **not** use the approuter/XSUAA login.
+>
+> **Admin step required:** add the panel's redirect URI as a **SPA** redirect in
+> the Azure app registration `6e70fc21-4a12-4191-803f-1433e14e7ac0`:
+> `https://<approuter-host>/panel/index.html`. Without it, MSAL login fails with
+> a redirect-URI mismatch. (`access_as_user` scope + tenant
+> `0f861177-7722-4f06-8db9-3384e5321a9f`, same as the dashboard.)
+
 ## B. BTP configuration — ALREADY DONE (reuse existing OBO)
 
-The dashboard app and MCP already use an OBO (On-Behalf-Of / principal
-propagation) destination to C4C, so the IAS trust, the C4C OAuth client and the
-destination all exist. We **reuse** it — nothing new to create.
+The dashboard app and MCP already use an OBO (On-Behalf-Of) destination to C4C,
+so the Azure AD trust, the C4C OAuth client and the destination all exist. We
+**reuse** it — nothing new to create.
 
 Confirmed by `scripts/list-destinations.js`:
 

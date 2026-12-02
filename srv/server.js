@@ -100,8 +100,12 @@ async function streamRFQsZip(res, rfqs, archiveName) {
   await archive.finalize();
 }
 
-/** Extract the logged-in user's JWT from the forwarded Authorization header. */
+/** The logged-in user's Azure AD token for OBO. The MSAL panel sends it as the
+ *  X-user-token header (passed through by the approuter); fall back to a Bearer
+ *  Authorization header. */
 function getJwt(req) {
+  const x = req.headers['x-user-token'] || req.headers['X-user-token'];
+  if (x) return String(x);
   const h = req.headers.authorization || req.headers.Authorization || '';
   const m = String(h).match(/^Bearer\s+(.+)$/i);
   return m ? m[1] : null;
@@ -268,9 +272,9 @@ cds.on('bootstrap', (app) => {
     if (!userC4C.TYPES[type]) { res.status(400).json({ error: `Unknown type "${type}"` }); return null; }
     if (!VALID_OBJECTID.test(id)) { res.status(400).json({ error: 'Invalid record id' }); return null; }
     const jwt = getJwt(req);
-    // Production requires a real user (OBO). Dev/hybrid may run without a login,
-    // falling back to the technical destination so the panel can be run standalone.
-    if (!jwt && panelProd) { res.status(401).json({ error: 'Not authenticated' }); return null; }
+    // OBO always needs the user's Azure AD token (X-user-token). No technical
+    // fallback here — that's what the Fiori apps' routes are for.
+    if (!jwt) { res.status(401).json({ error: 'Not authenticated — sign in first.' }); return null; }
     return { type, id, jwt };
   };
 

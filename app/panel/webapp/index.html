@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Attachments</title>
+  <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.20.0/lib/msal-browser.min.js"></script>
   <style>
     :root {
       --bg: #ffffff; --fg: #1d2d3e; --muted: #5b6b7b; --line: #e3e7eb;
@@ -22,71 +23,68 @@
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; }
-    body {
-      background: var(--bg); color: var(--fg);
-      font: 14px/1.45 "72", "72full", Arial, Helvetica, sans-serif;
-      padding: 12px 16px;
-    }
+    body { background: var(--bg); color: var(--fg); font: 14px/1.45 "72", "72full", Arial, Helvetica, sans-serif; padding: 12px 16px; }
     header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
     h1 { font-size: 15px; margin: 0; font-weight: 600; }
     .sub { color: var(--muted); font-size: 12px; }
     .spacer { flex: 1 1 auto; }
-    button, .btn {
-      font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg);
-      border-radius: 6px; padding: 6px 12px; cursor: pointer;
-    }
+    button { font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
     button.secondary { background: transparent; color: var(--accent); }
     button:disabled { opacity: .5; cursor: default; }
-    .uploader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+    .uploader { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border: 1px dashed var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
     th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
-    tbody tr:nth-child(even) { background: var(--row); }
     td.num { text-align: right; white-space: nowrap; }
-    a { color: var(--accent); text-decoration: none; }
-    a:hover { text-decoration: underline; }
+    a.link { color: var(--accent); text-decoration: none; cursor: pointer; }
+    a.link:hover { text-decoration: underline; }
     .msg { padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; display: none; }
     .msg.err { display: block; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
     .msg.ok  { display: block; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
     .empty { color: var(--muted); padding: 24px 10px; text-align: center; }
     .status { font-size: 12px; color: var(--muted); }
+    #gate { padding: 40px 10px; text-align: center; color: var(--muted); }
   </style>
 </head>
 <body>
-  <header>
-    <h1 id="title">Attachments</h1>
-    <span class="sub" id="subtitle"></span>
-    <span class="spacer"></span>
-    <button class="secondary" id="refreshBtn" type="button">Refresh</button>
-    <button class="secondary" id="zipBtn" type="button">Download all (zip)</button>
-  </header>
+  <div id="gate">Signing in…</div>
 
-  <div class="msg" id="msg" role="status"></div>
+  <div id="app" hidden>
+    <header>
+      <h1 id="title">Attachments</h1>
+      <span class="sub" id="subtitle"></span>
+      <span class="spacer"></span>
+      <span class="sub" id="who"></span>
+      <button class="secondary" id="refreshBtn" type="button">Refresh</button>
+      <button class="secondary" id="zipBtn" type="button">Download all (zip)</button>
+    </header>
 
-  <div class="uploader">
-    <input type="file" id="fileInput" multiple />
-    <button id="uploadBtn" type="button">Upload</button>
-    <span class="status" id="uploadStatus"></span>
+    <div class="msg" id="msg" role="status"></div>
+
+    <div class="uploader">
+      <input type="file" id="fileInput" multiple />
+      <button id="uploadBtn" type="button">Upload</button>
+      <span class="status" id="uploadStatus"></span>
+    </div>
+
+    <table>
+      <thead>
+        <tr><th>File name</th><th>Type</th><th class="num">Size (KB)</th><th>Created by</th><th>Created on</th></tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No documents yet.</div>
   </div>
-
-  <table>
-    <thead>
-      <tr>
-        <th>File name</th>
-        <th>Type</th>
-        <th class="num">Size (KB)</th>
-        <th>Created by</th>
-        <th>Created on</th>
-      </tr>
-    </thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <div class="empty" id="empty" hidden>No documents yet.</div>
 
   <script>
     (function () {
       "use strict";
+
+      // Same Azure AD app registration the dashboard/MCP use for OBO to C4C.
+      var AZURE_CLIENT_ID = "6e70fc21-4a12-4191-803f-1433e14e7ac0";
+      var AZURE_TENANT_ID = "0f861177-7722-4f06-8db9-3384e5321a9f";
+      var SCOPES = ["api://" + AZURE_CLIENT_ID + "/access_as_user"];
+
       var q = new URLSearchParams(location.search);
       var type = (q.get("type") || "").toLowerCase();
       var id = q.get("id") || "";
@@ -94,107 +92,142 @@
       var LABEL = { account: "Account", opportunity: "Opportunity", quote: "Sales Quote", rfq: "RFQ" };
       var base = "/migration/panel/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
 
-      var $ = function (sel) { return document.querySelector(sel); };
-      var msgEl = $("#msg");
-      function msg(text, kind) {
-        msgEl.textContent = text || "";
-        msgEl.className = "msg" + (text ? " " + (kind || "err") : "");
-      }
-      function fmtDate(v) {
-        if (!v) return "";
-        // OData v2 dates arrive as /Date(ms)/ or ISO strings.
-        var m = String(v).match(/\/Date\((\d+)/);
-        var d = m ? new Date(Number(m[1])) : new Date(v);
-        return isNaN(d) ? String(v) : d.toLocaleString();
-      }
+      var $ = function (s) { return document.querySelector(s); };
+      function gate(text) { var g = $("#gate"); g.hidden = false; g.textContent = text; $("#app").hidden = true; }
+      function showApp() { $("#gate").hidden = true; $("#app").hidden = false; }
+      var msgEl;
+      function msg(text, kind) { if (!msgEl) return; msgEl.textContent = text || ""; msgEl.className = "msg" + (text ? " " + (kind || "err") : ""); }
       function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
+      function fmtDate(v) { if (!v) return ""; var m = String(v).match(/\/Date\((\d+)/); var d = m ? new Date(Number(m[1])) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString(); }
 
-      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
-        $("#title").textContent = "Attachments";
-        msg("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".", "err");
-        $("#uploadBtn").disabled = true; $("#zipBtn").disabled = true; $("#refreshBtn").disabled = true;
-        return;
+      var pca, account;
+
+      function msalInit() {
+        pca = new msal.PublicClientApplication({
+          auth: {
+            clientId: AZURE_CLIENT_ID,
+            authority: "https://login.microsoftonline.com/" + AZURE_TENANT_ID,
+            redirectUri: location.origin + "/panel/index.html"
+          },
+          cache: { cacheLocation: "sessionStorage" }
+        });
+        return pca.initialize()
+          .then(function () { return pca.handleRedirectPromise(); })
+          .then(function (resp) {
+            if (resp && resp.account) pca.setActiveAccount(resp.account);
+            account = pca.getActiveAccount() || pca.getAllAccounts()[0];
+            if (!account) { gate("Redirecting to sign in…"); pca.loginRedirect({ scopes: SCOPES }); return false; }
+            pca.setActiveAccount(account);
+            return true;
+          });
       }
 
-      $("#title").textContent = (LABEL[type] || type) + " documents";
-      $("#subtitle").textContent = id;
-      $("#zipBtn").onclick = function () { location.href = base + "/download-all"; };
-      $("#refreshBtn").onclick = load;
-      $("#uploadBtn").onclick = uploadAll;
+      function getToken() {
+        return pca.acquireTokenSilent({ scopes: SCOPES, account: account })
+          .then(function (r) { return r.accessToken; })
+          .catch(function (e) {
+            if (e instanceof msal.InteractionRequiredAuthError) { pca.acquireTokenRedirect({ scopes: SCOPES }); }
+            throw e;
+          });
+      }
 
-      function renderError(res) {
-        return res.json().then(function (j) { throw new Error((j && j.error) || ("HTTP " + res.status)); },
-          function () { throw new Error("HTTP " + res.status); });
+      // Fetch with the user's Azure token as X-user-token (OBO).
+      function api(path, opts) {
+        opts = opts || {};
+        return getToken().then(function (token) {
+          var headers = Object.assign({}, opts.headers || {}, { "X-user-token": token });
+          return fetch(path, Object.assign({}, opts, { headers: headers }));
+        });
+      }
+
+      function readError(r) {
+        return r.json().then(function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); },
+          function () { throw new Error("HTTP " + r.status); });
       }
 
       function load() {
-        msg("");
-        $("#rows").innerHTML = "";
-        $("#empty").hidden = true;
-        return fetch(base + "/attachments", { headers: { Accept: "application/json" } })
-          .then(function (r) { return r.ok ? r.json() : renderError(r); })
+        msg(""); $("#rows").innerHTML = ""; $("#empty").hidden = true;
+        return api(base + "/attachments")
+          .then(function (r) { return r.ok ? r.json() : readError(r); })
           .then(function (data) {
             var list = (data && data.attachments) || [];
             if (!list.length) { $("#empty").hidden = false; return; }
-            var html = list.map(function (a) {
+            $("#rows").innerHTML = list.map(function (a, i) {
               return "<tr>" +
-                '<td><a href="' + base + "/download/" + encodeURIComponent(a.id) + '">' + esc(a.fileName || a.id) + "</a></td>" +
+                '<td><a class="link" data-dl="' + i + '">' + esc(a.fileName || a.id) + "</a></td>" +
                 "<td>" + esc(a.documentType || "") + "</td>" +
                 '<td class="num">' + esc(a.fileSizeKB != null ? a.fileSizeKB : "") + "</td>" +
                 "<td>" + esc(a.createdBy || "") + "</td>" +
-                "<td>" + esc(fmtDate(a.createdAt)) + "</td>" +
-                "</tr>";
+                "<td>" + esc(fmtDate(a.createdAt)) + "</td></tr>";
             }).join("");
-            $("#rows").innerHTML = html;
+            Array.prototype.forEach.call(document.querySelectorAll("[data-dl]"), function (el) {
+              var a = list[Number(el.getAttribute("data-dl"))];
+              el.onclick = function () { downloadBlob(base + "/download/" + encodeURIComponent(a.id), a.fileName || a.id); };
+            });
           })
           .catch(function (e) { msg(e.message, "err"); });
       }
 
-      // Approuter CSRF: fetch a token (reused for the POST uploads).
-      function csrfToken() {
-        return fetch(base + "/attachments", { headers: { "x-csrf-token": "fetch" } })
-          .then(function (r) { return r.headers.get("x-csrf-token") || ""; })
-          .catch(function () { return ""; });
-      }
-
-      function uploadOne(file, token) {
-        return fetch(base + "/upload", {
-          method: "POST",
-          headers: {
-            "x-csrf-token": token,
-            "x-file-name": encodeURIComponent(file.name),
-            "Content-Type": file.type || "application/octet-stream"
-          },
-          body: file
-        }).then(function (r) { return r.ok ? r.json() : renderError(r); });
+      function downloadBlob(url, filename) {
+        msg("Downloading " + filename + "…", "ok");
+        api(url).then(function (r) {
+          if (!r.ok) return readError(r);
+          return r.blob();
+        }).then(function (blob) {
+          var u = URL.createObjectURL(blob);
+          var a = document.createElement("a"); a.href = u; a.download = filename || "download";
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function () { URL.revokeObjectURL(u); }, 15000);
+          msg("");
+        }).catch(function (e) { msg("Download failed: " + e.message, "err"); });
       }
 
       function uploadAll() {
         var files = Array.prototype.slice.call($("#fileInput").files || []);
         if (!files.length) { msg("Choose one or more files first.", "err"); return; }
-        $("#uploadBtn").disabled = true;
-        msg("");
+        $("#uploadBtn").disabled = true; msg("");
         var done = 0, failed = 0;
         $("#uploadStatus").textContent = "Uploading 0/" + files.length + "…";
-        csrfToken().then(function (token) {
-          // Upload sequentially to keep it gentle on C4C and attributable.
-          return files.reduce(function (p, file) {
-            return p.then(function () {
-              return uploadOne(file, token).then(function () { done++; }, function () { failed++; })
-                .then(function () { $("#uploadStatus").textContent = "Uploading " + (done + failed) + "/" + files.length + "…"; });
-            });
-          }, Promise.resolve());
-        }).then(function () {
-          $("#uploadBtn").disabled = false;
-          $("#fileInput").value = "";
-          $("#uploadStatus").textContent = "";
+        files.reduce(function (p, file) {
+          return p.then(function () {
+            return api(base + "/upload", {
+              method: "POST",
+              headers: { "x-file-name": encodeURIComponent(file.name), "Content-Type": file.type || "application/octet-stream" },
+              body: file
+            }).then(function (r) { return r.ok ? r.json() : readError(r); })
+              .then(function () { done++; }, function () { failed++; })
+              .then(function () { $("#uploadStatus").textContent = "Uploading " + (done + failed) + "/" + files.length + "…"; });
+          });
+        }, Promise.resolve()).then(function () {
+          $("#uploadBtn").disabled = false; $("#fileInput").value = ""; $("#uploadStatus").textContent = "";
           if (failed) msg(done + " uploaded, " + failed + " failed.", failed === files.length ? "err" : "ok");
           else msg(done + " file" + (done === 1 ? "" : "s") + " uploaded.", "ok");
           load();
         });
       }
 
-      load();
+      // ---- boot ----
+      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
+        gate("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".");
+        return;
+      }
+      if (typeof msal === "undefined") { gate("Could not load the sign-in library (MSAL). Check your network/CSP."); return; }
+
+      msalInit().then(function (ok) {
+        if (!ok) return; // redirecting to login
+        showApp();
+        msgEl = $("#msg");
+        $("#title").textContent = (LABEL[type] || type) + " documents";
+        $("#subtitle").textContent = id;
+        var name = account && (account.name || account.username);
+        if (name) $("#who").textContent = "Signed in as " + name;
+        $("#refreshBtn").onclick = load;
+        $("#zipBtn").onclick = function () { downloadBlob(base + "/download-all", (type + "_" + id) + ".zip"); };
+        $("#uploadBtn").onclick = uploadAll;
+        load();
+      }).catch(function (e) {
+        gate("Sign-in failed: " + (e && e.message ? e.message : e));
+      });
     })();
   </script>
 </body>
