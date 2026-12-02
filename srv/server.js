@@ -284,6 +284,11 @@ cds.on('bootstrap', (app) => {
       (typeof body === 'string' ? body.slice(0, 400) : '');
     const detail = c4cMsg || e.message;
     cds.log('panel').warn(`${action}: ${status} ${detail}`);
+    // Dump the raw C4C body so no error shape is missed while we stabilise upload.
+    if (body !== undefined) {
+      try { cds.log('panel').warn(`${action} raw body: ${typeof body === 'string' ? body.slice(0, 800) : JSON.stringify(body).slice(0, 800)}`); }
+      catch { /* ignore */ }
+    }
     if (!res.headersSent) res.status(Number(status) >= 400 && Number(status) < 600 ? Number(status) : 502)
       .json({ error: `${action} failed: ${detail}` });
   };
