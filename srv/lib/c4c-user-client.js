@@ -14,7 +14,12 @@
  * attachment collection (CSRF handled by the Cloud SDK's executeHttpRequest).
  */
 
-const PP_DESTINATION = process.env.C4C_PP_DESTINATION || 'C4C_PP';
+// Reuse the existing OBO (On-Behalf-Of / principal-propagation) destination that
+// the dashboard app and MCP already use: C4C_PRD_OBO
+// (OAuth2SAMLBearerAssertion → https://my332854-sso.crm.ondemand.com, user
+// mapped by email). Override with C4C_PP_DESTINATION per environment
+// (e.g. C4C_QUA_OBO for the QA tenant).
+const PP_DESTINATION = process.env.C4C_PP_DESTINATION || 'C4C_PRD_OBO';
 
 const STD = '/sap/c4c/odata/v1/c4codataapi';
 const ZRFQ = '/sap/c4c/odata/cust/v1/zrfq';

@@ -51,34 +51,32 @@ asymmetry the bulk tooling already handles.
 5. **Framing** — the approuter is configured to allow being iframed by the C4C
    origin (`frame-ancestors https://my332854.crm.ondemand.com`).
 
-## B. BTP configuration (admin — BTP cockpit)
+## B. BTP configuration — ALREADY DONE (reuse existing OBO)
 
-1. **XSUAA / IAS trust**
-   - Establish trust between the BTP subaccount and the **same IAS tenant**
-     that C4C uses (`aocwuiqnu.accounts.ondemand.com`). This lets the iframe do
-     silent SSO and gives the app a user JWT.
-2. **Principal-propagation destination** `C4C_PP` (Type HTTP):
-   - `URL` = `https://my332854.crm.ondemand.com`
-   - `Authentication` = **OAuth2SAMLBearerAssertion**
-   - `audience` = the SAML audience of the C4C OAuth client (from C4C, step C)
-   - `clientKey` = the C4C **OAuth 2.0 client ID** (from C4C, step C)
-   - `tokenServiceURL` = `https://my332854.crm.ondemand.com/sap/bc/sec/oauth2/token`
-   - `tokenServiceUser` / `tokenServicePassword` = the OAuth client secret
-   - `nameIdFormat` = `urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress`
-   - Additional props commonly needed: `scope` (if the C4C client defines one),
-     `authnContextClassRef` = `urn:oasis:names:tc:SAML:2.0:ac:classes:PreviousSession`
-   - Keep the existing technical-user destination (`C4C_PROD_HARDCODED`) for the
-     **bulk/background** jobs (migration, bulk zip, bulk delete) — those have no
-     interactive user to propagate.
+The dashboard app and MCP already use an OBO (On-Behalf-Of / principal
+propagation) destination to C4C, so the IAS trust, the C4C OAuth client and the
+destination all exist. We **reuse** it — nothing new to create.
 
-## C. C4C configuration (admin — C4C Administrator work center)
+Confirmed by `scripts/list-destinations.js`:
 
-1. **OAuth 2.0 Identity Provider** — register/trust the IAS tenant as a SAML
-   identity provider (upload IAS signing metadata). Set the user mapping to
-   **email**, matching the IAS user's email to the C4C business user.
-2. **OAuth 2.0 Client Registration** — create a client for API access; note the
-   **client ID** and **SAML audience** (used in the `C4C_PP` destination). Grant
-   it the scopes for OData / attachment write.
+| Destination     | Auth                        | URL                                      | For |
+|-----------------|-----------------------------|------------------------------------------|-----|
+| **`C4C_PRD_OBO`** | OAuth2SAMLBearerAssertion | `https://my332854-sso.crm.ondemand.com`  | **Prod (this app uses this)** |
+| `C4C_QUA_OBO`   | OAuth2SAMLBearerAssertion   | `https://my352500-sso.crm.ondemand.com`  | QA |
+| `C4C_PROD_HARDCODED` | BasicAuthentication    | `https://my332854.crm.ondemand.com`      | technical user — bulk/background |
+
+`C4C_PRD_OBO` details: `nameIdFormat=email`, `clientKey=_604871212AA`,
+`audience=HTTPS://my332854-sso.crm.ondemand.com`, token service on the `-sso`
+host. The app points at it via `C4C_PP_DESTINATION` (set in `mta.yaml`,
+default `C4C_PRD_OBO`; set `C4C_QUA_OBO` for QA). The technical-user
+`C4C_PROD_HARDCODED` stays for the bulk/background jobs.
+
+## C. C4C configuration — ALREADY DONE (IdP + OAuth client exist)
+
+The IAS-as-OAuth-IdP and the OAuth 2.0 client that `C4C_PRD_OBO` relies on are
+already registered (that's why the dashboard/MCP OBO works). Nothing to create.
+The only remaining C4C-side task is the mashups:
+
 3. **Mashups (per object screen)** — Administrator → *Mashup Authoring* →
    New **URL Mashup**:
    - Port binding: pick the screen's outbound port that carries the record key
@@ -98,7 +96,7 @@ asymmetry the bulk tooling already handles.
 
 - `cds.requires.auth` → `xsuaa` (production); approuter routes → `authenticationType: xsuaa`, `authenticationMethod: route`.
 - `xs-security.json` scope/role already exists (`Migrate` / `C4C_Migration_User`); the panel requires `authenticated-user`.
-- The panel's C4C calls use `C4C_PP` + the inbound user JWT; everything else keeps `C4C_PROD_HARDCODED`.
+- The panel's C4C calls use `C4C_PRD_OBO` + the inbound user JWT; everything else keeps `C4C_PROD_HARDCODED`.
 
 ---
 

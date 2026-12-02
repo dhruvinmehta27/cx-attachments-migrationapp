@@ -35,6 +35,9 @@ modules:
       # actions (C4C deletes, migrations) are refused server-side. Remove this
       # (and restore xsuaa auth) when re-securing with IAS.
       PUBLIC_NO_AUTH: "true"
+      # Embedded panel: reuse the existing OBO destination the dashboard/MCP use
+      # for per-user (principal propagation) calls to C4C. Set to C4C_QUA_OBO for QA.
+      C4C_PP_DESTINATION: "C4C_PRD_OBO"
     requires:
       - name: cx-attachments-migrationapp-auth
       - name: cx-attachments-migrationapp-destination
