@@ -358,10 +358,10 @@ cds.on('bootstrap', (app) => {
       if (!name) return res.status(400).json({ error: 'Missing X-File-Name header' });
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ error: 'Empty file' });
-      const mimeType = String(req.headers['content-type'] || '').split(';')[0] || undefined;
       try {
-        // null JWT → userC4C uses the technical destination (C4C_PROD_HARDCODED).
-        const created = await userC4C.uploadAttachment(null, type, id, { name, mimeType, buffer });
+        // Technical user, via the same CAP remote service the app's reads/deletes
+        // use (basic-auth + CSRF handled there) — reliable locally and on CF.
+        const created = await c4c.uploadAttachment(type, id, { name, buffer });
         res.json({ status: 'uploaded', id: created?.ObjectID, name });
       } catch (e) { panelError(res, e, 'Upload'); }
     });

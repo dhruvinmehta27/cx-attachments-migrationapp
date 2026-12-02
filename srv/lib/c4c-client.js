@@ -239,6 +239,34 @@ class C4CClient {
     return { total: rows.length, deleted, failed: errors.length, errors };
   }
 
+  /**
+   * Create a new attachment on a record AS THE TECHNICAL USER, through the same
+   * CAP remote service the reads/deletes use (so basic-auth + CSRF are handled
+   * exactly as for the rest of the app). Used by the Fiori apps' Upload action.
+   * (The per-user OBO upload path lives in c4c-user-client.js.)
+   * @param {string} type      account | opportunity | quote | rfq
+   * @param {string} parentId  the parent record's C4C ObjectID
+   * @param {{name:string, buffer:Buffer}} file
+   */
+  async uploadAttachment(type, parentId, { name, buffer }) {
+    const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
+    const t = String(type || '').toLowerCase();
+    const entries = { ParentObjectID: parentId, Name: name, Binary: b64 };
+    if (t === 'rfq') {
+      const rfq = await this.connectRFQ();
+      const { RFQAttachmentsCollection } = rfq.entities;
+      return rfq.run(INSERT.into(RFQAttachmentsCollection).entries(entries));
+    }
+    const coll = {
+      account: 'CorporateAccountAttachmentFolderCollection',
+      opportunity: 'OpportunityAttachmentFolderCollection',
+      quote: 'SalesQuoteAttachmentFolderCollection',
+    }[t];
+    if (!coll) throw Object.assign(new Error(`Unknown object type: ${type}`), { statusCode: 400 });
+    const c4c = await this.connect();
+    return c4c.run(INSERT.into(c4c.entities[coll]).entries(entries));
+  }
+
   // ---- RFQs (custom C4C object: /sap/c4c/odata/cust/v1/zrfq) ----------
 
   async connectRFQ() {
