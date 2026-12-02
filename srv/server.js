@@ -276,9 +276,16 @@ cds.on('bootstrap', (app) => {
 
   const panelError = (res, e, action) => {
     const status = e?.statusCode || e?.response?.status || e?.status || 502;
-    cds.log('panel').warn(`${action}: ${e.message}`);
+    // Dig the real C4C reason out of the OData v2 error body, if present.
+    const body = e?.response?.data;
+    const c4cMsg =
+      body?.error?.message?.value ||
+      (typeof body?.error?.message === 'string' ? body.error.message : '') ||
+      (typeof body === 'string' ? body.slice(0, 400) : '');
+    const detail = c4cMsg || e.message;
+    cds.log('panel').warn(`${action}: ${status} ${detail}`);
     if (!res.headersSent) res.status(Number(status) >= 400 && Number(status) < 600 ? Number(status) : 502)
-      .json({ error: `${action} failed: ${e.message}` });
+      .json({ error: `${action} failed: ${detail}` });
   };
 
   // List a record's attachments (metadata only).

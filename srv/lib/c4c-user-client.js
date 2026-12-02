@@ -144,33 +144,19 @@ async function getAttachment(jwt, type, parentId, attachmentId, { includeBinary 
  */
 async function uploadAttachment(jwt, type, parentId, { name, mimeType, buffer }) {
   const cfg = typeConfig(type);
-  const body = {
-    ParentObjectID: parentId,
-    Name: name,
-    Binary: Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || ''),
-  };
-  if (mimeType) body.MimeType = mimeType;
-
-  try {
-    const res = await call(jwt, {
-      method: 'POST',
-      url: `${cfg.base}/${cfg.coll}?$format=json`,
-      data: body,
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return rowsOf(res.data)[0] || res.data?.d || res.data || {};
-  } catch (e) {
-    // If the root POST isn't supported, try creating through the navigation.
-    const status = e?.response?.status || e?.status;
-    if (status && status !== 400) throw e;
-    const res = await call(jwt, {
-      method: 'POST',
-      url: `${cfg.base}/${cfg.parent}('${encodeURIComponent(parentId)}')/${cfg.nav}?$format=json`,
-      data: { Name: name, Binary: body.Binary, ...(mimeType ? { MimeType: mimeType } : {}) },
-      headers: { 'Content-Type': 'application/json' },
-    });
-    return rowsOf(res.data)[0] || res.data?.d || res.data || {};
-  }
+  const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
+  // Minimal create payload. C4C derives MimeType from the file name; several
+  // properties (MimeType, DocumentLink, …) are read-only on create and cause a
+  // 400 if sent. Key-addressed create at the collection root (same shape delete
+  // uses), with ParentObjectID linking it to the record.
+  const body = { ParentObjectID: parentId, Name: name, Binary: b64 };
+  const res = await call(jwt, {
+    method: 'POST',
+    url: `${cfg.base}/${cfg.coll}?$format=json`,
+    data: body,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  return rowsOf(res.data)[0] || res.data?.d || res.data || {};
 }
 
 module.exports = {
