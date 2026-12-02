@@ -13,10 +13,18 @@
  */
 
 const cds = require('@sap/cds');
-const account = process.argv[2] || '00163E092ED91EE79CE265FAB1308E20';
+let account = process.argv[2] || '00163E092ED91EE79CE265FAB1308E20';
 
 (async () => {
   const c = await cds.connect.to('C4C_ODATA');
+  // Accept a short Account ID (e.g. 32539) and resolve it to the ObjectID.
+  if (!/^[0-9A-Fa-f]{32}$/.test(account)) {
+    const r = await c.send({ method: 'GET', path: `/CorporateAccountCollection?$select=ObjectID,AccountID,Name&$filter=AccountID eq '${account}'&$top=1` });
+    const rows = Array.isArray(r) ? r : (r?.value || r?.d?.results || (r?.d ? [r.d] : []));
+    if (!rows.length) { console.log(`No account with AccountID ${account}`); return; }
+    console.log(`AccountID ${account} -> ObjectID ${rows[0].ObjectID} (${rows[0].Name})\n`);
+    account = rows[0].ObjectID;
+  }
   const path =
     `/CorporateAccountCollection('${encodeURIComponent(account)}')` +
     `/CorporateAccountAttachmentFolder?$top=3`;
