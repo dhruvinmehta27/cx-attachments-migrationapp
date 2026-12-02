@@ -77,15 +77,51 @@ The IAS-as-OAuth-IdP and the OAuth 2.0 client that `C4C_PRD_OBO` relies on are
 already registered (that's why the dashboard/MCP OBO works). Nothing to create.
 The only remaining C4C-side task is the mashups:
 
-3. **Mashups (per object screen)** — Administrator → *Mashup Authoring* →
-   New **URL Mashup**:
-   - Port binding: pick the screen's outbound port that carries the record key
-     (e.g. Account → the account port exposing `UUID`/`ObjectID`).
-   - URL: `https://<approuter-host>/panel/index.html?type=account&id={ObjectID}`
-     (use `type=opportunity|rfq|quote` and the matching port field per screen).
-   - Then on the object's screen (via *Adapt → Edit Master Layout*) add the
-     mashup as a tab/facet.
-   - Repeat for Opportunity, RFQ (custom object UI), and Sales Quote.
+3. **Mashups (per object screen)** — see the detailed walkthrough below.
+
+---
+
+## Mashup walkthrough (classic C4C)
+
+Do this once deployed, so the mashup points at the real approuter URL. Find the
+host with `cf apps` (the `...-approuter` route), e.g.
+`https://<org>-<space>-...-approuter.cfapps.eu10.hana.ondemand.com`.
+
+### Account (the template — repeat for the others)
+
+1. **Administrator → Mashup Authoring → New → URL Mashup.**
+2. **Mashup Category**: any sensible category (e.g. *Company / Business & Social*).
+3. **Port Binding**: pick the port that carries the account key. On the Account
+   screen this is the **Account / Customer** port; it exposes the account's
+   **`UUID`** (= the C4C ObjectID our panel needs). (Use the port preview to see
+   the exact field name — it's the 32-hex UUID, not the display AccountID.)
+4. **URL**: `https://<approuter-host>/panel/index.html`  ·  **Method**: GET.
+5. **Parameters added to URL** (two):
+   - `type` → **Constant** `account`
+   - `id`   → **Mapped** to the port's `UUID` field
+   The effective URL becomes `…/panel/index.html?type=account&id=<UUID>`.
+6. **Preview** with a sample UUID, then **Save** and **Activate**.
+7. **Place it on the screen**: open any Account → **Adapt → Edit Master Layout**
+   (key-user adaptation) → add the mashup to the screen. A URL mashup can be
+   shown as an embedded section/facet; to give it its own **tab**, add it as an
+   embedded component on a new tab in the adaptation. Save & publish the
+   adaptation (to all users or a business role).
+
+### The other three
+
+Same steps, changing the constant `type` and binding `id` to that screen's key
+port:
+
+| Screen       | `type`        | bind `id` to                       |
+|--------------|---------------|------------------------------------|
+| Account      | `account`     | Account/Customer port `UUID`       |
+| Opportunity  | `opportunity` | Opportunity port `UUID`            |
+| Sales Quote  | `quote`       | Sales Quote port `UUID`            |
+| RFQ (custom) | `rfq`         | the custom RFQ object's `ObjectID` |
+
+> If a screen's port exposes the key under a different field name, use the port
+> preview to find the 32-hex UUID/ObjectID and bind `id` to that. Our panel
+> accepts any C4C ObjectID in `id`.
 
 > **iframe SSO caveat:** silent SSO inside the C4C iframe depends on browser
 > third-party-cookie policy. If the login does not complete silently, the
