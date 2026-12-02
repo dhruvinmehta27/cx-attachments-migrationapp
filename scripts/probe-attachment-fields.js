@@ -27,7 +27,7 @@ let account = process.argv[2] || '00163E092ED91EE79CE265FAB1308E20';
   }
   const path =
     `/CorporateAccountCollection('${encodeURIComponent(account)}')` +
-    `/CorporateAccountAttachmentFolder?$top=3`;
+    `/CorporateAccountAttachmentFolder?$top=6&$orderby=CreatedOn desc`;
   const res = await c.send({ method: 'GET', path });
   const rows = Array.isArray(res) ? res : (res?.value || res?.d?.results || (res?.d ? [res.d] : []));
   if (!rows.length) {
