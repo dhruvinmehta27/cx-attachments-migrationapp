@@ -34,6 +34,15 @@
   },
   "sap.ui5": {
     "flexEnabled": true,
+    "extends": {
+      "extensions": {
+        "sap.ui.controllerExtensions": {
+          "sap.fe.templates.ObjectPage.ObjectPageController": {
+            "controllerName": "cx.migration.attachments.ext.ObjectPageExt"
+          }
+        }
+      }
+    },
     "dependencies": {
       "minUI5Version": "1.120.0",
       "libs": {

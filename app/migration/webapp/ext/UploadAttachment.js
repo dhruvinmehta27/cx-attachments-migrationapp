@@ -171,6 +171,20 @@ sap.ui.define([
     });
   }
 
+  // Resolve the account id from the attachments table's binding context (used by
+  // the drag-and-drop entry point, which has no action event to walk up from).
+  function accountIdFromTable() {
+    var id = null;
+    sap.ui.core.Element.registry.forEach(function (el) {
+      if (id) return;
+      if (el.isA && el.isA("sap.ui.mdc.Table") && /attachments::LineItem$/.test(el.getId())) {
+        var ctx = el.getBindingContext && el.getBindingContext();
+        if (ctx) id = ctx.getProperty("ID") || ctx.getProperty("ObjectID");
+      }
+    });
+    return id;
+  }
+
   return {
     /** Pick files, let the user set each file's document type, then upload. */
     onUpload: function () {
@@ -195,6 +209,18 @@ sap.ui.define([
       };
 
       input.click();
+    },
+
+    /** Entry point for files dropped onto the attachments table (drag & drop). */
+    onDrop: function (files) {
+      var list = Array.prototype.slice.call(files || []);
+      if (!list.length) return;
+      var accountId = accountIdFromTable();
+      if (!accountId) {
+        MessageBox.error("Could not determine the account to upload to.");
+        return;
+      }
+      openTypeDialog(list, accountId);
     }
   };
 });
