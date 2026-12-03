@@ -121,35 +121,53 @@ sap.ui.define([
 
     var finished = 0;
     var failures = [];
-    var totalBytes = files.reduce(function (s, f) { return s + (f.size || 0); }, 0);
-    var bytesBefore = 0; // bytes of files already fully processed
-    function render(currentLoaded) {
-      var pct;
-      if (totalBytes > 0) pct = Math.round((bytesBefore + (currentLoaded || 0)) / totalBytes * 100);
-      else pct = Math.round(finished / total * 100);
-      pct = Math.max(0, Math.min(100, pct));
-      oProg.setPercentValue(pct);
-      oProg.setDisplayValue(pct + "%  (" + finished + " / " + total + " files)");
+    // The time per file is dominated by the server-side C4C insert, which gives
+    // no sub-step progress, and byte-upload finishes almost instantly. So each
+    // file owns a band of the bar [i/total .. (i+1)/total]; while that file is
+    // being processed we creep gradually through its band (never reaching the
+    // band end), then snap to the band end the moment the server confirms it.
+    var timer = null;
+    function setPct(p) {
+      p = Math.max(0, Math.min(100, p));
+      oProg.setPercentValue(p);
+      oProg.setDisplayValue(Math.round(p) + "%  (" + finished + " / " + total + " files)");
     }
+    function creep(startPct, capPct) {
+      if (timer) { clearInterval(timer); }
+      var cur = startPct;
+      setPct(cur);
+      timer = setInterval(function () {
+        if (cur < capPct) {
+          cur += Math.max(0.4, (capPct - cur) * 0.06); // fast at first, easing toward the cap
+          if (cur > capPct) cur = capPct;
+          setPct(cur);
+        }
+      }, 150);
+    }
+    function stopCreep() { if (timer) { clearInterval(timer); timer = null; } }
 
     csrfToken().then(function (token) {
       // Sequential — gentle on C4C and keeps each upload attributable.
       return files.reduce(function (p, file, i) {
         return p.then(function () {
           oStatus.setText("Uploading " + (i + 1) + " of " + total + ": " + file.name);
-          var onProg = function (loaded) { render(loaded); };
-          return uploadOne(accountId, file, token, rows[i].typeCode, onProg)
+          var bandStart = i / total * 100;
+          var bandEnd = (i + 1) / total * 100;
+          creep(bandStart, bandEnd - Math.min(3, (bandEnd - bandStart) * 0.4));
+          return uploadOne(accountId, file, token, rows[i].typeCode)
             // One retry with a fresh CSRF token - covers transient C4C hiccups
             // and a token that lapsed partway through a large batch.
             .catch(function () {
-              return csrfToken().then(function (t2) { return uploadOne(accountId, file, t2, rows[i].typeCode, onProg); });
+              return csrfToken().then(function (t2) { return uploadOne(accountId, file, t2, rows[i].typeCode); });
             })
             .then(
-              function () { finished++; bytesBefore += (file.size || 0); render(0); },
-              function (e) { failures.push({ name: file.name, error: (e && e.message) || "unknown error" }); finished++; bytesBefore += (file.size || 0); render(0); }
-            );
+              function () { /* ok */ },
+              function (e) { failures.push({ name: file.name, error: (e && e.message) || "unknown error" }); }
+            )
+            .then(function () { finished = i + 1; stopCreep(); setPct(finished / total * 100); });
         });
       }, Promise.resolve()).then(function () {
+        stopCreep();
         var ok = total - failures.length;
         refresh();
         setTimeout(refresh, 2500);
@@ -169,6 +187,7 @@ sap.ui.define([
         }
       });
     }).catch(function (e) {
+      stopCreep();
       oClose.setVisible(true);
       oProg.setState("Error");
       oStatus.setText("Upload failed: " + ((e && e.message) || "unknown error"));
