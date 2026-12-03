@@ -192,6 +192,46 @@ function parentRFQID(req) {
   return undefined;
 }
 
+/**
+ * True when this READ is the attachments navigation (/Accounts(id)/attachments...).
+ * CAP dispatches navigation reads to the PARENT (Accounts) handler - never the
+ * Attachments handler - because Accounts has a custom .on('READ'), so the nav
+ * can't be auto-resolved. We therefore serve attachments from the Accounts
+ * handler.
+ */
+function isAttachmentsNav(req) {
+  const ref = req.query?.SELECT?.from?.ref;
+  return Array.isArray(ref)
+    && ref[ref.length - 1] === 'attachments'
+    && String(ref[0]?.id || '').endsWith('.Accounts');
+}
+
+/**
+ * Translate the raw OData system query options (which CAP drops from the CQN on
+ * a navigation read - see isAttachmentsNav) into the small SELECT shape that
+ * applyQuery understands: $orderby -> orderBy, $top/$skip -> limit, $search.
+ * ($filter column filters are not translated here - the toolbar search covers
+ * the common case.)
+ */
+function odataOptsToSelect(raw = {}) {
+  const sel = {};
+  if (raw.$orderby) {
+    sel.orderBy = String(raw.$orderby).split(',').map((s) => {
+      const [field, dir] = s.trim().split(/\s+/);
+      return { ref: [field], sort: (dir || 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc' };
+    }).filter((o) => o.ref[0]);
+  }
+  const top = raw.$top != null ? Number(raw.$top) : undefined;
+  const skip = raw.$skip != null ? Number(raw.$skip) : undefined;
+  if (Number.isFinite(top) || Number.isFinite(skip)) {
+    sel.limit = {};
+    if (Number.isFinite(top)) sel.limit.rows = { val: top };
+    if (Number.isFinite(skip)) sel.limit.offset = { val: skip };
+  }
+  if (raw.$search) sel.search = String(raw.$search).replace(/^"(.*)"$/, '$1');
+  return sel;
+}
+
 /** Resolve the parent account ObjectID from the request path or filter. */
 function parentAccountID(req) {
   // Navigation read: /Accounts(<id>)/attachments[(<attId>)]
@@ -241,7 +281,11 @@ module.exports = class MigrationService extends cds.ApplicationService {
     }
 
     // Populate the per-account / per-query download links (URL + visible text).
-    this.after('READ', 'Accounts', (rows) => {
+    this.after('READ', 'Accounts', (rows, req) => {
+      // Skip the attachments navigation: those rows are attachments (already
+      // carrying their own per-file content downloadUrl from toAttachment), not
+      // accounts, so they must not be given the account ZIP-download link.
+      if (isAttachmentsNav(req)) return;
       for (const r of [].concat(rows || [])) {
         if (!r?.ID) continue;
         r.downloadUrl = `/migration/download/account/${r.ID}`;
@@ -292,6 +336,24 @@ module.exports = class MigrationService extends cds.ApplicationService {
     // virtual Sales Organization filter is used - then we resolve the matching
     // accounts via the sales-data collection and return those.
     this.on('READ', 'Accounts', async (req) => {
+      // Attachments are reached only by navigating from their account, and CAP
+      // routes that navigation here (not to the Attachments handler). Serve the
+      // LIST case through the in-memory query so sort / search / paging work;
+      // single-attachment and media-content reads fall through to C4C unchanged.
+      if (isAttachmentsNav(req)) {
+        const single = (req.params?.length ?? 0) >= 2;
+        const cols = req.query?.SELECT?.columns;
+        const wantsContent = Array.isArray(cols) && cols.some((c) => c.ref?.at(-1) === 'content');
+        if (!single && !wantsContent) {
+          const accountObjectID = req.params?.[0]?.ID ?? req.params?.[0];
+          const all = (await c4c.listAttachments(accountObjectID)).map(toAttachment);
+          const { rows, count } = applyQuery(all, odataOptsToSelect(req._?.req?.query), ['accountObjectID']);
+          rows.$count = count;
+          return rows;
+        }
+        // single / content: let the C4C navigation forwarding below handle it.
+      }
+
       const salesOrg = findFilterValue(req.query.SELECT?.where, 'salesOrg');
       if (salesOrg) {
         // Fetch only the requested page of accounts in this sales org.
