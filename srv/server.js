@@ -129,8 +129,12 @@ function toPanelRow(r, type, parentId) {
 }
 
 /** Stream a zip of one record's attachments (as the given user). */
-async function streamRecordZip(res, jwt, type, parentId, archiveName) {
-  const rows = await userC4C.listAttachments(jwt, type, parentId, { includeBinary: true });
+async function streamRecordZip(res, jwt, type, parentId, archiveName, onlyIds) {
+  let rows = await userC4C.listAttachments(jwt, type, parentId, { includeBinary: true });
+  if (onlyIds && onlyIds.length) {
+    const set = new Set(onlyIds.map(String));
+    rows = rows.filter(r => set.has(String(r.ObjectID)));
+  }
   res.setHeader('Content-Type', 'application/zip');
   res.setHeader('Content-Disposition', `attachment; filename="${safeName(archiveName, 'attachments')}.zip"`);
   const archive = archiver('zip', { zlib: { level: 0 } });
@@ -346,6 +350,16 @@ cds.on('bootstrap', (app) => {
         res.json({ status: 'uploaded', id: created?.ObjectID, name });
       } catch (e) { panelError(res, e, 'Upload'); }
     });
+
+  // Download a chosen subset of a record's attachments as a zip (per-user / OBO).
+  app.post('/migration/panel/:type/:id/download-selected', express.json(), async (req, res) => {
+    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) return res.status(400).json({ error: 'No attachments selected' });
+    try {
+      await streamRecordZip(res, ctx.jwt, ctx.type, ctx.id, `${ctx.type}_${ctx.id}_selected`, ids);
+    } catch (e) { panelError(res, e, 'Download selected'); }
+  });
 
   // Delete one attachment (per-user / OBO).
   app.post('/migration/panel/:type/:id/delete/:attId', express.json(), async (req, res) => {

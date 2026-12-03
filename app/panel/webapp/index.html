@@ -99,16 +99,18 @@
       // ---------- main table ----------
       var oTable = new Table({
         mode: mLib.ListMode.MultiSelect,
-        growing: true, growingThreshold: 100, sticky: [mLib.Sticky.ColumnHeaders, mLib.Sticky.HeaderToolbar],
+        growing: true, growingThreshold: 100, sticky: [mLib.Sticky.ColumnHeaders],
         noDataText: "No documents yet.",
         headerToolbar: new OverflowToolbar({ content: [
-          new Title({ text: "Attachments ({/count})" }),
+          new Title({ text: "{/title}" }),
+          new Text({ text: "{/who}" }).addStyleClass("sapUiTinyMarginBegin"),
           new ToolbarSpacer(),
           new MenuButton({ text: "Sort", icon: "sap-icon://sort", menu: new Menu({ items: [
             new MenuItem({ text: "File Name", press: function () { applySort("fileName"); } }),
             new MenuItem({ text: "Created On", press: function () { applySort("createdAt"); } })
           ] }) }),
           new Button({ text: "Upload", type: "Emphasized", icon: "sap-icon://upload", press: pickFiles }),
+          new Button({ text: "Download", icon: "sap-icon://download", tooltip: "Download selected", press: downloadSelected }),
           new Button({ text: "Delete", icon: "sap-icon://delete", press: onDelete }),
           new Button({ text: "Download all", icon: "sap-icon://download", press: function () { downloadBlob(base + "/download-all", type + "_" + id + ".zip"); } }),
           new Button({ icon: "sap-icon://refresh", tooltip: "Refresh", press: load })
@@ -131,13 +133,9 @@
         ] }) }
       });
 
-      var oPage = new Page({
-        title: (LABEL[type] || type) + " documents",
-        showSubHeader: false,
-        content: [oTable]
-      });
-      // show the id + signed-in user as a small subtitle via the page's landmark
-      oPage.addStyleClass("sapUiContentPadding");
+      // No page header - the table's own toolbar is the single header (keeps the
+      // embedded mashup compact and avoids a duplicated/overlapping title bar).
+      var oPage = new Page({ showHeader: false, content: [oTable] });
       var oApp = new App({ pages: [oPage] });
       oApp.setModel(model);
 
@@ -170,6 +168,7 @@
           .then(function (data) {
             var list = ((data && data.attachments) || []).map(mapRow);
             model.setProperty("/count", list.length);
+            model.setProperty("/title", (LABEL[type] || type) + " documents (" + list.length + ")");
             model.setProperty("/rows", list);
             sortRows();
           })
@@ -184,6 +183,21 @@
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(function () { URL.revokeObjectURL(u); }, 15000);
         }).catch(function (e) { MessageBox.error("Download failed: " + e.message); });
+      }
+
+      function downloadSelected() {
+        var sel = oTable.getSelectedContexts().map(function (c) { return c.getObject(); });
+        if (!sel.length) { MessageBox.information("Select one or more attachments to download."); return; }
+        var ids = sel.map(function (r) { return r.id; });
+        MessageToast.show("Preparing " + ids.length + " file" + (ids.length === 1 ? "" : "s") + "…");
+        api(base + "/download-selected", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ids }) })
+          .then(function (r) { return r.ok ? r.blob() : apiErr(r); })
+          .then(function (blob) {
+            var u = URL.createObjectURL(blob);
+            var a = document.createElement("a"); a.href = u; a.download = type + "_" + id + "_selected.zip";
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(function () { URL.revokeObjectURL(u); }, 15000);
+          }).catch(function (e) { MessageBox.error("Download failed: " + e.message); });
       }
 
       // ---------- progress helper (gradual creep per item) ----------
@@ -296,7 +310,8 @@
       }
       function start() {
         var who = account && (account.name || account.username);
-        oPage.setTitle((LABEL[type] || type) + " documents" + (who ? "  ·  " + who : ""));
+        model.setProperty("/title", (LABEL[type] || type) + " documents");
+        model.setProperty("/who", who ? "Signed in as " + who : "");
         oApp.to(oPage.getId());
         setTimeout(wireDnd, 600);
         load();
