@@ -5,47 +5,54 @@ sap.ui.define([
 
   var HOVER_OUTLINE = "2px dashed #0070f2";
 
-  // Wire native OS file drag-and-drop onto the attachments table DOM. Dropped
-  // files are handed to the Upload handler, which opens the document-type dialog.
-  function wireDropZone(table) {
-    var dom = table && table.getDomRef && table.getDomRef();
-    if (!dom || dom.__attDndWired) return;
-    dom.__attDndWired = true;
+  // Walk up from an event target to the attachments MDC table container, if the
+  // pointer is over it. Returns the table DOM element or null.
+  function attachmentsTableUnder(target) {
+    var el = target;
+    while (el && el.nodeType === 1) {
+      if (el.classList && el.classList.contains("sapUiMdcTable") && /attachments::LineItem/.test(el.id || "")) {
+        return el;
+      }
+      el = el.parentElement;
+    }
+    return null;
+  }
 
-    var stop = function (e) { e.preventDefault(); e.stopPropagation(); };
-    var hoverOn = function () { dom.style.outline = HOVER_OUTLINE; dom.style.outlineOffset = "-2px"; };
-    var hoverOff = function () { dom.style.outline = ""; dom.style.outlineOffset = ""; };
+  // Wire OS file drag-and-drop once, at document level (capture phase), so it
+  // works no matter when the lazily-rendered attachments table appears.
+  function wireOnce() {
+    if (window.__attDndWired) return;
+    window.__attDndWired = true;
 
-    dom.addEventListener("dragenter", function (e) { stop(e); hoverOn(); });
-    dom.addEventListener("dragover", function (e) { stop(e); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; hoverOn(); });
-    dom.addEventListener("dragleave", function (e) {
-      // Only clear when the pointer actually leaves the table region.
-      if (!dom.contains(e.relatedTarget)) hoverOff();
-    });
-    dom.addEventListener("drop", function (e) {
-      stop(e); hoverOff();
+    document.addEventListener("dragover", function (e) {
+      var t = attachmentsTableUnder(e.target);
+      if (!t) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+      t.style.outline = HOVER_OUTLINE;
+      t.style.outlineOffset = "-2px";
+    }, true);
+
+    document.addEventListener("dragleave", function (e) {
+      var t = attachmentsTableUnder(e.target);
+      if (t && !t.contains(e.relatedTarget)) { t.style.outline = ""; t.style.outlineOffset = ""; }
+    }, true);
+
+    document.addEventListener("drop", function (e) {
+      var t = attachmentsTableUnder(e.target);
+      if (!t) return;
+      e.preventDefault();
+      t.style.outline = ""; t.style.outlineOffset = "";
       var files = (e.dataTransfer && e.dataTransfer.files) ? Array.prototype.slice.call(e.dataTransfer.files) : [];
       if (!files.length) return;
       sap.ui.require(["cx/migration/attachments/ext/UploadAttachment"], function (Upload) {
         try { Upload.onDrop(files); } catch (err) { /* ignore */ }
       });
-    });
-  }
-
-  function wireAll() {
-    try {
-      sap.ui.core.Element.registry.forEach(function (el) {
-        if (el.isA && el.isA("sap.ui.mdc.Table") && /attachments::LineItem$/.test(el.getId())) {
-          wireDropZone(el);
-        }
-      });
-    } catch (e) { /* ignore */ }
+    }, true);
   }
 
   return ControllerExtension.extend("cx.migration.attachments.ext.ObjectPageExt", {
-    // The attachments table renders lazily; try a few times after the page draws.
-    onAfterRendering: function () {
-      [0, 500, 1500].forEach(function (d) { setTimeout(wireAll, d); });
-    }
+    onInit: function () { wireOnce(); },
+    onAfterRendering: function () { wireOnce(); }
   });
 });

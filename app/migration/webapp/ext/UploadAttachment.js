@@ -69,23 +69,27 @@ sap.ui.define([
       .catch(function () { return ""; });
   }
 
-  function uploadOne(accountId, file, token, typeCode) {
-    return fetch("/migration/upload/account/" + encodeURIComponent(accountId), {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "x-csrf-token": token,
-        "x-file-name": encodeURIComponent(file.name),
-        "x-type-code": typeCode || "",
-        "Content-Type": file.type || "application/octet-stream"
-      },
-      body: file
-    }).then(function (r) {
-      if (r.ok) return r.json();
-      return r.json().then(
-        function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); },
-        function () { throw new Error("HTTP " + r.status); }
-      );
+  // XHR (not fetch) so we get byte-level upload progress per file.
+  function uploadOne(accountId, file, token, typeCode, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open("POST", "/migration/upload/account/" + encodeURIComponent(accountId));
+      xhr.withCredentials = true;
+      xhr.setRequestHeader("x-csrf-token", token || "");
+      xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+      xhr.setRequestHeader("x-type-code", typeCode || "");
+      xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+      if (xhr.upload && onProgress) {
+        xhr.upload.onprogress = function (e) { if (e.lengthComputable) onProgress(e.loaded, e.total); };
+      }
+      xhr.onload = function () {
+        if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+        var msg;
+        try { msg = JSON.parse(xhr.responseText).error; } catch (e) { /* ignore */ }
+        reject(new Error(msg || ("HTTP " + xhr.status)));
+      };
+      xhr.onerror = function () { reject(new Error("Network error")); };
+      xhr.send(file);
     });
   }
 
@@ -117,10 +121,15 @@ sap.ui.define([
 
     var finished = 0;
     var failures = [];
-    function tick() {
-      var pct = Math.round(finished / total * 100);
+    var totalBytes = files.reduce(function (s, f) { return s + (f.size || 0); }, 0);
+    var bytesBefore = 0; // bytes of files already fully processed
+    function render(currentLoaded) {
+      var pct;
+      if (totalBytes > 0) pct = Math.round((bytesBefore + (currentLoaded || 0)) / totalBytes * 100);
+      else pct = Math.round(finished / total * 100);
+      pct = Math.max(0, Math.min(100, pct));
       oProg.setPercentValue(pct);
-      oProg.setDisplayValue(finished + " / " + total + " (" + pct + "%)");
+      oProg.setDisplayValue(pct + "%  (" + finished + " / " + total + " files)");
     }
 
     csrfToken().then(function (token) {
@@ -128,15 +137,16 @@ sap.ui.define([
       return files.reduce(function (p, file, i) {
         return p.then(function () {
           oStatus.setText("Uploading " + (i + 1) + " of " + total + ": " + file.name);
-          return uploadOne(accountId, file, token, rows[i].typeCode)
+          var onProg = function (loaded) { render(loaded); };
+          return uploadOne(accountId, file, token, rows[i].typeCode, onProg)
             // One retry with a fresh CSRF token - covers transient C4C hiccups
             // and a token that lapsed partway through a large batch.
             .catch(function () {
-              return csrfToken().then(function (t2) { return uploadOne(accountId, file, t2, rows[i].typeCode); });
+              return csrfToken().then(function (t2) { return uploadOne(accountId, file, t2, rows[i].typeCode, onProg); });
             })
             .then(
-              function () { finished++; tick(); },
-              function (e) { failures.push({ name: file.name, error: (e && e.message) || "unknown error" }); finished++; tick(); }
+              function () { finished++; bytesBefore += (file.size || 0); render(0); },
+              function (e) { failures.push({ name: file.name, error: (e && e.message) || "unknown error" }); finished++; bytesBefore += (file.size || 0); render(0); }
             );
         });
       }, Promise.resolve()).then(function () {
