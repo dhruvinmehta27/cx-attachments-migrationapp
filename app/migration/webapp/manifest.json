@@ -118,6 +118,7 @@
                 "attachments/@com.sap.vocabularies.UI.v1.LineItem": {
                   "tableSettings": {
                     "type": "GridTable",
+                    "selectionMode": "Multi",
                     "personalization": { "sort": true, "filter": true, "column": true }
                   },
                   "actions": {
@@ -126,6 +127,12 @@
                       "text": "Upload",
                       "enabled": true,
                       "requiresSelection": false
+                    },
+                    "deleteAttachment": {
+                      "press": "cx.migration.attachments.ext.DeleteAttachment.onDelete",
+                      "text": "Delete",
+                      "enabled": true,
+                      "requiresSelection": true
                     }
                   }
                 }

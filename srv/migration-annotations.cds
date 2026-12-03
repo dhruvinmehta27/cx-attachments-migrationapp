@@ -102,13 +102,10 @@ annotate MigrationService.Attachments with @(
         $Type: 'UI.DataFieldForAction',
         Action: 'MigrationService.migrate',
         Label: 'Migrate'
-      },
-      {
-        $Type: 'UI.DataFieldForAction',
-        Action: 'MigrationService.deleteAttachment',
-        Label: 'Delete',
-        Inline: true
       }
+      // Delete is a custom inline action (ext/DeleteAttachment.js) so it can
+      // refresh the table after the C4C delete - an FE-managed DataFieldForAction
+      // gives no hook to refresh this remote/custom-handler-backed list.
     ]
   }
 );

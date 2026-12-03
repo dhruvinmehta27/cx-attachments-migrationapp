@@ -57,25 +57,21 @@ sap.ui.define([
     });
   }
 
-  function refresh(found) {
-    // Fiori Elements uses an MDC table; a plain binding.refresh() on it is
-    // unreliable. The robust OData V4 way is to ask the account context to
-    // refresh its attachments navigation (side effects). Fall back to the MDC
-    // row binding, then the whole model.
+  function refresh() {
+    // Re-read the attachments list by refreshing the MDC table's row binding.
+    // This is the one method verified to actually re-fetch (requestSideEffects
+    // on the page context does not reliably refresh this navigation table).
     try {
-      if (found.account && typeof found.account.requestSideEffects === "function") {
-        found.account.requestSideEffects([{ $NavigationPropertyPath: "attachments" }]);
-        return;
-      }
-    } catch (e) { /* fall through */ }
-    try {
-      if (found.table) {
-        var rb = (typeof found.table.getRowBinding === "function" && found.table.getRowBinding())
-          || found.table.getBinding("rows") || found.table.getBinding("items");
-        if (rb) { rb.refresh(); return; }
-      }
-    } catch (e) { /* fall through */ }
-    if (found.account) { try { found.account.getModel().refresh(); } catch (e) { /* ignore */ } }
+      var done = false;
+      sap.ui.core.Element.registry.forEach(function (el) {
+        if (done) return;
+        if (el.isA && el.isA("sap.ui.mdc.Table") && /attachments::LineItem$/.test(el.getId())) {
+          var rb = el.getRowBinding && el.getRowBinding();
+          if (rb) { rb.refresh(); done = true; }
+        }
+      });
+      return done;
+    } catch (e) { return false; }
   }
 
   return {
@@ -113,8 +109,8 @@ sap.ui.define([
             oBusy.close(); oBusy.destroy();
             // Refresh now, and again shortly after - C4C can take a moment to
             // make a just-uploaded attachment queryable.
-            refresh(found);
-            setTimeout(function () { refresh(found); }, 2500);
+            refresh();
+            setTimeout(refresh, 2500);
             if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
             else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
           });
