@@ -98,7 +98,8 @@ sap.ui.define([
             });
           }, Promise.resolve()).then(function () {
             oBusy.close(); oBusy.destroy();
-            refresh(found);
+            // Give C4C a moment to surface the new attachment, then refresh.
+            setTimeout(function () { refresh(found); }, 1200);
             if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
             else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
           });

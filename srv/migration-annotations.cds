@@ -121,7 +121,11 @@ annotate MigrationService.Accounts actions {
   );
 };
 annotate MigrationService.Attachments actions {
-  deleteAttachment @(Common.IsActionCritical: true);
+  deleteAttachment @(
+    Common.IsActionCritical: true,
+    // Refresh the deleted row out of the table once the action completes.
+    Common.SideEffects     : { TargetEntities: [_it] }
+  );
 };
 
 annotate MigrationService.Attachments with {

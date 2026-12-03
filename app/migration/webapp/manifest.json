@@ -117,7 +117,7 @@
               "controlConfiguration": {
                 "attachments/@com.sap.vocabularies.UI.v1.LineItem": {
                   "tableSettings": {
-                    "type": "ResponsiveTable",
+                    "type": "GridTable",
                     "personalization": { "sort": true, "filter": true, "column": true }
                   },
                   "actions": {
