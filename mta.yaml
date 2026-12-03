@@ -60,6 +60,11 @@ modules:
       buildpack: nodejs_buildpack
       memory: 256M
       disk-quota: 1024M
+    properties:
+      # Allow C4C to embed the pages (e.g. the per-object attachments panel) in
+      # an iframe mashup. frame-ancestors replaces X-Frame-Options in modern
+      # browsers; 'self' keeps the apps working standalone.
+      httpHeaders: "[{ \"Content-Security-Policy\": \"frame-ancestors 'self' https://*.crm.ondemand.com https://*.ondemand.com\" }]"
     build-parameters:
       builder: npm
       ignore:

@@ -340,11 +340,23 @@ cds.on('bootstrap', (app) => {
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ error: 'Empty file' });
       const mimeType = String(req.headers['content-type'] || '').split(';')[0] || undefined;
+      const typeCode = String(req.headers['x-type-code'] || '').trim();
       try {
-        const created = await userC4C.uploadAttachment(ctx.jwt, ctx.type, ctx.id, { name, mimeType, buffer });
+        const created = await userC4C.uploadAttachment(ctx.jwt, ctx.type, ctx.id, { name, mimeType, buffer, typeCode });
         res.json({ status: 'uploaded', id: created?.ObjectID, name });
       } catch (e) { panelError(res, e, 'Upload'); }
     });
+
+  // Delete one attachment (per-user / OBO).
+  app.post('/migration/panel/:type/:id/delete/:attId', express.json(), async (req, res) => {
+    const ctx = panelAuth(req, res); if (!ctx) return;
+    const attId = String(req.params.attId || '');
+    if (!VALID_OBJECTID.test(attId)) return res.status(400).json({ error: 'Invalid attachment id' });
+    try {
+      await userC4C.deleteAttachment(ctx.jwt, ctx.type, ctx.id, attId);
+      res.json({ status: 'deleted', id: attId });
+    } catch (e) { panelError(res, e, 'Delete'); }
+  });
 
   // ---- Upload for the Fiori apps (technical user) ----------------------
   // Backs the "Upload" action on the Accounts Object Page attachments table.

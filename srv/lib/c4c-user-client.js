@@ -153,14 +153,17 @@ async function getAttachment(userJwt, type, parentId, attachmentId, { includeBin
   return row || null;
 }
 
-async function uploadAttachment(userJwt, type, parentId, { name, buffer }) {
+async function uploadAttachment(userJwt, type, parentId, { name, buffer, typeCode } = {}) {
   const cfg = typeConfig(type);
   const dest = await getDestination(userJwt);
   const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
   const body = { ParentObjectID: parentId, Name: name, Binary: b64 };
-  // Document type so the attachment shows in C4C's native Attachments tab
-  // (10001 = Standard Attachment). Not set for the custom RFQ service.
-  if (String(type).toLowerCase() !== 'rfq') body.TypeCode = process.env.C4C_ATTACHMENT_TYPECODE || '10001';
+  // Document type so the attachment shows in C4C's native Attachments tab.
+  // Use the type the user picked; else the default (10001 = Standard
+  // Attachment). Not set for the custom RFQ service.
+  if (String(type).toLowerCase() !== 'rfq') {
+    body.TypeCode = (typeCode && String(typeCode).trim()) || process.env.C4C_ATTACHMENT_TYPECODE || '10001';
+  }
   const { token, cookies } = await c4cCsrf(dest, cfg.base);
   const res = await fetch(`${dest.base}${cfg.base}/${cfg.coll}`, {
     method: 'POST',
@@ -180,12 +183,38 @@ async function uploadAttachment(userJwt, type, parentId, { name, buffer }) {
   return rowsOf(await res.json())[0] || {};
 }
 
+// Delete one attachment (key-addressed on the folder collection), as the user.
+async function deleteAttachment(userJwt, type, parentId, attachmentId) {
+  const cfg = typeConfig(type);
+  const dest = await getDestination(userJwt);
+  const { token, cookies } = await c4cCsrf(dest, cfg.base);
+  const url = `${dest.base}${cfg.base}/${cfg.coll}('${encodeURIComponent(attachmentId)}')`;
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      Authorization: dest.authHeader,
+      Accept: 'application/json',
+      ...(token ? { 'x-csrf-token': token } : {}),
+      ...(cookies ? { Cookie: cookies } : {}),
+    },
+  });
+  if (!res.ok && res.status !== 404) {
+    const body = (await res.text()).slice(0, 500);
+    // A row that's already gone is a success for our purposes.
+    if (!/does not exist/i.test(body)) {
+      throw Object.assign(new Error(`C4C delete attachment failed (HTTP ${res.status}): ${body}`), { statusCode: res.status });
+    }
+  }
+  return true;
+}
+
 module.exports = {
   TYPES,
   typeConfig,
   listAttachments,
   getAttachment,
   uploadAttachment,
+  deleteAttachment,
   decodeBinary,
   _internals: { getDestination, rowsOf },
 };
