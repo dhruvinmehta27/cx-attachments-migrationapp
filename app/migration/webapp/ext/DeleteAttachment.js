@@ -1,8 +1,12 @@
 sap.ui.define([
   "sap/m/MessageToast",
   "sap/m/MessageBox",
-  "sap/m/BusyDialog"
-], function (MessageToast, MessageBox, BusyDialog) {
+  "sap/m/Dialog",
+  "sap/m/Button",
+  "sap/m/Text",
+  "sap/m/ProgressIndicator",
+  "sap/m/VBox"
+], function (MessageToast, MessageBox, Dialog, Button, Text, ProgressIndicator, VBox) {
   "use strict";
 
   // Locate the attachments MDC table.
@@ -15,8 +19,7 @@ sap.ui.define([
     return found;
   }
 
-  // Re-read the attachments list. Refreshing the MDC table's row binding is the
-  // one method verified to actually re-fetch this navigation-backed list.
+  // Re-read the attachments list by refreshing the MDC table's row binding.
   function refreshAttachments() {
     try {
       var t = attachmentsTable();
@@ -27,8 +30,64 @@ sap.ui.define([
   }
 
   function deleteOne(ctx) {
-    var oAction = ctx.getModel().bindContext("MigrationService.deleteAttachment(...)", ctx);
-    return oAction.invoke();
+    return ctx.getModel().bindContext("MigrationService.deleteAttachment(...)", ctx).invoke();
+  }
+
+  // Delete the given attachment contexts sequentially with a progress bar.
+  function runDelete(table, contexts) {
+    var total = contexts.length;
+    var oProg = new ProgressIndicator({
+      width: "100%", percentValue: 0, displayValue: "0 / " + total + " (0%)", showValue: true, state: "Information"
+    });
+    var oStatus = new Text({ text: "Starting deletion…" });
+    var oClose = new Button({ text: "Close", visible: false, press: function () { oDialog.close(); } });
+    var oDialog = new Dialog({
+      title: "Deleting " + total + " attachment" + (total === 1 ? "" : "s"),
+      contentWidth: "30rem",
+      escapeHandler: function (o) { if (oClose.getVisible()) { o.resolve(); } else { o.reject(); } },
+      content: [ new VBox({ items: [oStatus, oProg] }).addStyleClass("sapUiContentPadding") ],
+      endButton: oClose,
+      afterClose: function () { oDialog.destroy(); }
+    });
+    oDialog.open();
+
+    var finished = 0;
+    var failures = [];
+    function tick() {
+      var pct = Math.round(finished / total * 100);
+      oProg.setPercentValue(pct);
+      oProg.setDisplayValue(finished + " / " + total + " (" + pct + "%)");
+    }
+
+    contexts.reduce(function (p, ctx, i) {
+      return p.then(function () {
+        var name = ctx.getProperty("fileName") || "attachment " + (i + 1);
+        oStatus.setText("Deleting " + (i + 1) + " of " + total + ": " + name);
+        return deleteOne(ctx).then(
+          function () { finished++; tick(); },
+          function (e) { failures.push({ name: name, error: (e && e.message) || "unknown error" }); finished++; tick(); }
+        );
+      });
+    }, Promise.resolve()).then(function () {
+      var ok = total - failures.length;
+      try { if (table.clearSelection) table.clearSelection(); } catch (e) { /* ignore */ }
+      refreshAttachments();
+      setTimeout(refreshAttachments, 800);
+      if (failures.length) {
+        oProg.setState("Warning");
+        oStatus.setText(ok + " deleted, " + failures.length + " failed.");
+        oClose.setVisible(true);
+        MessageBox.warning(
+          ok + " of " + total + " deleted.\n\nFailed:\n" +
+          failures.map(function (f) { return "• " + f.name + ": " + f.error; }).join("\n")
+        );
+      } else {
+        oProg.setState("Success");
+        oStatus.setText("All " + total + " attachment" + (total === 1 ? "" : "s") + " deleted.");
+        MessageToast.show(total + " attachment" + (total === 1 ? "" : "s") + " deleted.");
+        setTimeout(function () { oDialog.close(); }, 900);
+      }
+    });
   }
 
   return {
@@ -51,23 +110,7 @@ sap.ui.define([
         emphasizedAction: MessageBox.Action.DELETE,
         onClose: function (action) {
           if (action !== MessageBox.Action.DELETE) return;
-
-          var oBusy = new BusyDialog({ text: "Deleting " + contexts.length + " attachment(s)…" });
-          oBusy.open();
-          var done = 0, failed = 0;
-          // Sequential - gentle on C4C.
-          contexts.reduce(function (p, ctx) {
-            return p.then(function () {
-              return deleteOne(ctx).then(function () { done++; }, function () { failed++; });
-            });
-          }, Promise.resolve()).then(function () {
-            oBusy.close(); oBusy.destroy();
-            try { if (t.clearSelection) t.clearSelection(); } catch (e) { /* ignore */ }
-            refreshAttachments();
-            setTimeout(refreshAttachments, 800);
-            if (failed) MessageBox.warning(done + " deleted, " + failed + " failed.");
-            else MessageToast.show(done + " attachment" + (done === 1 ? "" : "s") + " deleted.");
-          });
+          runDelete(t, contexts);
         }
       });
     }
