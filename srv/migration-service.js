@@ -346,8 +346,16 @@ module.exports = class MigrationService extends cds.ApplicationService {
         const wantsContent = Array.isArray(cols) && cols.some((c) => c.ref?.at(-1) === 'content');
         if (!single && !wantsContent) {
           const accountObjectID = req.params?.[0]?.ID ?? req.params?.[0];
+          const rawOpts = req._?.req?.query || req.req?.query || req._?.odataReq?.query || {};
+          cds.log('attach').info('attachments LIST nav', {
+            account: accountObjectID,
+            orderby: rawOpts.$orderby,
+            top: rawOpts.$top,
+            skip: rawOpts.$skip,
+            search: rawOpts.$search,
+          });
           const all = (await c4c.listAttachments(accountObjectID)).map(toAttachment);
-          const { rows, count } = applyQuery(all, odataOptsToSelect(req._?.req?.query), ['accountObjectID']);
+          const { rows, count } = applyQuery(all, odataOptsToSelect(rawOpts), ['accountObjectID']);
           rows.$count = count;
           return rows;
         }

@@ -58,10 +58,23 @@ sap.ui.define([
   }
 
   function refresh(found) {
-    if (found.table) {
-      var b = found.table.getBinding("items") || found.table.getBinding("rows");
-      if (b) { b.refresh(); return; }
-    }
+    // Fiori Elements uses an MDC table; a plain binding.refresh() on it is
+    // unreliable. The robust OData V4 way is to ask the account context to
+    // refresh its attachments navigation (side effects). Fall back to the MDC
+    // row binding, then the whole model.
+    try {
+      if (found.account && typeof found.account.requestSideEffects === "function") {
+        found.account.requestSideEffects([{ $NavigationPropertyPath: "attachments" }]);
+        return;
+      }
+    } catch (e) { /* fall through */ }
+    try {
+      if (found.table) {
+        var rb = (typeof found.table.getRowBinding === "function" && found.table.getRowBinding())
+          || found.table.getBinding("rows") || found.table.getBinding("items");
+        if (rb) { rb.refresh(); return; }
+      }
+    } catch (e) { /* fall through */ }
     if (found.account) { try { found.account.getModel().refresh(); } catch (e) { /* ignore */ } }
   }
 
@@ -98,8 +111,10 @@ sap.ui.define([
             });
           }, Promise.resolve()).then(function () {
             oBusy.close(); oBusy.destroy();
-            // Give C4C a moment to surface the new attachment, then refresh.
-            setTimeout(function () { refresh(found); }, 1200);
+            // Refresh now, and again shortly after - C4C can take a moment to
+            // make a just-uploaded attachment queryable.
+            refresh(found);
+            setTimeout(function () { refresh(found); }, 2500);
             if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
             else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
           });
