@@ -1,7 +1,6 @@
 sap.ui.define([
   "sap/m/MessageToast",
   "sap/m/MessageBox",
-  "sap/m/BusyDialog",
   "sap/m/Dialog",
   "sap/m/Button",
   "sap/m/Table",
@@ -10,9 +9,11 @@ sap.ui.define([
   "sap/m/Text",
   "sap/m/Label",
   "sap/m/ComboBox",
+  "sap/m/ProgressIndicator",
+  "sap/m/VBox",
   "sap/ui/core/ListItem",
   "sap/ui/model/json/JSONModel"
-], function (MessageToast, MessageBox, BusyDialog, Dialog, Button, Table, Column, ColumnListItem, Text, Label, ComboBox, ListItem, JSONModel) {
+], function (MessageToast, MessageBox, Dialog, Button, Table, Column, ColumnListItem, Text, Label, ComboBox, ProgressIndicator, VBox, ListItem, JSONModel) {
   "use strict";
 
   // Find the owning account context (the Accounts key is `ObjectID as ID`).
@@ -89,25 +90,78 @@ sap.ui.define([
   }
 
   function doUpload(rows, files, accountId) {
-    var oBusy = new BusyDialog({ text: "Uploading " + files.length + " file(s)…" });
-    oBusy.open();
+    var total = files.length;
+    var oProg = new ProgressIndicator({
+      width: "100%",
+      percentValue: 0,
+      displayValue: "0 / " + total + " (0%)",
+      showValue: true,
+      state: "Information"
+    });
+    var oStatus = new Text({ text: "Starting upload…" });
+    var oClose = new Button({
+      text: "Close",
+      visible: false,
+      press: function () { oDialog.close(); }
+    });
+    var oDialog = new Dialog({
+      title: "Uploading " + total + " file" + (total === 1 ? "" : "s"),
+      contentWidth: "30rem",
+      // Block closing (incl. Esc) while the upload is still running.
+      escapeHandler: function (o) { if (oClose.getVisible()) { o.resolve(); } else { o.reject(); } },
+      content: [ new VBox({ items: [oStatus, oProg] }).addStyleClass("sapUiContentPadding") ],
+      endButton: oClose,
+      afterClose: function () { oDialog.destroy(); }
+    });
+    oDialog.open();
+
+    var finished = 0;
+    var failures = [];
+    function tick() {
+      var pct = Math.round(finished / total * 100);
+      oProg.setPercentValue(pct);
+      oProg.setDisplayValue(finished + " / " + total + " (" + pct + "%)");
+    }
+
     csrfToken().then(function (token) {
-      var done = 0, failed = 0;
       // Sequential — gentle on C4C and keeps each upload attributable.
       return files.reduce(function (p, file, i) {
         return p.then(function () {
-          return uploadOne(accountId, file, token, rows[i].typeCode).then(function () { done++; }, function () { failed++; });
+          oStatus.setText("Uploading " + (i + 1) + " of " + total + ": " + file.name);
+          return uploadOne(accountId, file, token, rows[i].typeCode)
+            // One retry with a fresh CSRF token - covers transient C4C hiccups
+            // and a token that lapsed partway through a large batch.
+            .catch(function () {
+              return csrfToken().then(function (t2) { return uploadOne(accountId, file, t2, rows[i].typeCode); });
+            })
+            .then(
+              function () { finished++; tick(); },
+              function (e) { failures.push({ name: file.name, error: (e && e.message) || "unknown error" }); finished++; tick(); }
+            );
         });
       }, Promise.resolve()).then(function () {
-        oBusy.close(); oBusy.destroy();
+        var ok = total - failures.length;
         refresh();
         setTimeout(refresh, 2500);
-        if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
-        else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
+        if (failures.length) {
+          oProg.setState("Warning");
+          oStatus.setText(ok + " uploaded, " + failures.length + " failed.");
+          oClose.setVisible(true);
+          MessageBox.warning(
+            ok + " of " + total + " uploaded.\n\nFailed:\n" +
+            failures.map(function (f) { return "• " + f.name + ": " + f.error; }).join("\n")
+          );
+        } else {
+          oProg.setState("Success");
+          oStatus.setText("All " + total + " file" + (total === 1 ? "" : "s") + " uploaded.");
+          MessageToast.show(total + " file" + (total === 1 ? "" : "s") + " uploaded.");
+          setTimeout(function () { oDialog.close(); }, 900);
+        }
       });
     }).catch(function (e) {
-      oBusy.close(); oBusy.destroy();
-      MessageBox.error("Upload failed: " + e.message);
+      oClose.setVisible(true);
+      oProg.setState("Error");
+      oStatus.setText("Upload failed: " + ((e && e.message) || "unknown error"));
     });
   }
 
