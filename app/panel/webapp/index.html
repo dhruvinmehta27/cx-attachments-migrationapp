@@ -5,419 +5,311 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Attachments</title>
   <script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.20.0/lib/msal-browser.min.js"></script>
-  <style>
-    :root {
-      --bg: #ffffff; --fg: #1d2d3e; --muted: #5b6b7b; --line: #e3e7eb;
-      --accent: #0a6ed1; --accent-fg: #ffffff;
-      --row: #f7f8fa; --danger: #bb0000; --ok: #107e3e;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #1a2733; --fg: #e9eef3; --muted: #a6b4c2; --line: #2b3a49;
-        --accent: #4db1ff; --accent-fg: #06202e; --row: #203040; --danger: #ff8a8a; --ok: #5fd08a;
-      }
-    }
-    :root[data-theme="dark"] {
-      --bg: #1a2733; --fg: #e9eef3; --muted: #a6b4c2; --line: #2b3a49;
-      --accent: #4db1ff; --accent-fg: #06202e; --row: #203040; --danger: #ff8a8a; --ok: #5fd08a;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; }
-    body { background: var(--bg); color: var(--fg); font: 14px/1.45 "72", "72full", Arial, Helvetica, sans-serif; padding: 12px 16px; }
-    header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-    h1 { font-size: 15px; margin: 0; font-weight: 600; }
-    .sub { color: var(--muted); font-size: 12px; }
-    .spacer { flex: 1 1 auto; }
-    button { font: inherit; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-fg); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
-    button.secondary { background: transparent; color: var(--accent); }
-    button.danger { border-color: var(--danger); background: var(--danger); color: #fff; }
-    button:disabled { opacity: .5; cursor: default; }
-    .dropzone { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border: 1px dashed var(--line); border-radius: 8px; padding: 14px; margin-bottom: 10px; color: var(--muted); transition: background .1s, border-color .1s; }
-    .dropzone.hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); color: var(--fg); }
-    .staged { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-bottom: 10px; }
-    .staged table { margin-bottom: 8px; }
-    .staged .actions { display: flex; gap: 8px; }
-    select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); max-width: 22rem; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
-    th.sortable { cursor: pointer; user-select: none; }
-    th.sortable:hover { color: var(--fg); }
-    td.num, th.num { text-align: right; white-space: nowrap; }
-    td.mid, th.mid { text-align: center; width: 2.4rem; }
-    a.link { color: var(--accent); text-decoration: none; cursor: pointer; }
-    a.link:hover { text-decoration: underline; }
-    .msg { padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; display: none; }
-    .msg.err { display: block; background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
-    .msg.ok  { display: block; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-    .empty { color: var(--muted); padding: 24px 10px; text-align: center; }
-    .status { font-size: 12px; color: var(--muted); }
-    #gate { padding: 40px 10px; text-align: center; color: var(--muted); }
-    #gate button { margin-top: 14px; }
-    .bar { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; }
-    .bar > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
-    .progress { margin-bottom: 10px; }
-    .progress .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
-    .toolbar { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
-  </style>
+  <script
+    id="sap-ui-bootstrap"
+    src="https://ui5.sap.com/resources/sap-ui-core.js"
+    data-sap-ui-theme="sap_horizon"
+    data-sap-ui-libs="sap.m, sap.ui.core"
+    data-sap-ui-async="true"
+    data-sap-ui-compatVersion="edge"
+    data-sap-ui-frameOptions="trusted"></script>
+  <style> html, body, #content { height: 100%; margin: 0; } </style>
 </head>
-<body>
-  <div id="gate">Signing in…</div>
+<body class="sapUiBody sapUiSizeCompact" id="content"></body>
+<script>
+(function () {
+  "use strict";
 
-  <div id="app" hidden>
-    <header>
-      <h1 id="title">Attachments</h1>
-      <span class="sub" id="subtitle"></span>
-      <span class="spacer"></span>
-      <span class="sub" id="who"></span>
-      <button class="secondary" id="refreshBtn" type="button">Refresh</button>
-      <button class="secondary" id="zipBtn" type="button">Download all (zip)</button>
-    </header>
+  var AZURE_CLIENT_ID = "6e70fc21-4a12-4191-803f-1433e14e7ac0";
+  var AZURE_TENANT_ID = "0f861177-7722-4f06-8db9-3384e5321a9f";
+  var SCOPES = ["api://" + AZURE_CLIENT_ID + "/access_as_user"];
 
-    <div class="msg" id="msg" role="status"></div>
+  var q = new URLSearchParams(location.search);
+  var type = (q.get("type") || "").toLowerCase();
+  var id = q.get("id") || "";
+  var VALID_TYPES = ["account", "opportunity", "quote", "rfq"];
+  var LABEL = { account: "Account", opportunity: "Opportunity", quote: "Sales Quote", rfq: "RFQ" };
+  try {
+    if (type && id) { sessionStorage.setItem("panel.type", type); sessionStorage.setItem("panel.id", id); }
+    else { if (!type) type = (sessionStorage.getItem("panel.type") || "").toLowerCase(); if (!id) id = sessionStorage.getItem("panel.id") || ""; }
+  } catch (e) { /* private mode */ }
+  var base = "/migration/panel/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
 
-    <!-- idle drop zone / add files -->
-    <div class="dropzone" id="dropzone">
-      <span>Drag &amp; drop files here, or</span>
-      <button id="addBtn" type="button">Add files…</button>
-      <input type="file" id="fileInput" multiple hidden />
-    </div>
+  function parseC4CDate(v) { if (!v) return null; var m = String(v).match(/\/Date\((\d+)/); var d = m ? new Date(Number(m[1])) : new Date(v); return isNaN(d) ? null : d; }
 
-    <!-- staged files with per-file document type -->
-    <div class="staged" id="staged" hidden>
-      <table>
-        <thead><tr><th>File</th><th>Document type</th></tr></thead>
-        <tbody id="stagedRows"></tbody>
-      </table>
-      <div class="actions">
-        <button id="uploadBtn" type="button">Upload</button>
-        <button class="secondary" id="cancelStage" type="button">Cancel</button>
-      </div>
-    </div>
+  // ---- MSAL (popup, iframe-safe) ----
+  var pca, account;
+  function msalInit() {
+    pca = new msal.PublicClientApplication({
+      auth: { clientId: AZURE_CLIENT_ID, authority: "https://login.microsoftonline.com/" + AZURE_TENANT_ID, redirectUri: location.origin + "/panel/index.html" },
+      cache: { cacheLocation: "localStorage" }
+    });
+    return pca.initialize()
+      .then(function () { return pca.handleRedirectPromise(); })
+      .then(function (resp) {
+        if (resp && resp.account) pca.setActiveAccount(resp.account);
+        account = pca.getActiveAccount() || pca.getAllAccounts()[0] || null;
+        if (account) pca.setActiveAccount(account);
+        return !!account;
+      });
+  }
+  function signIn() { return pca.loginPopup({ scopes: SCOPES }).then(function (r) { account = r.account; pca.setActiveAccount(account); return true; }); }
+  function getToken() {
+    return pca.acquireTokenSilent({ scopes: SCOPES, account: account })
+      .then(function (r) { return r.accessToken; })
+      .catch(function (e) {
+        if (e instanceof msal.InteractionRequiredAuthError) {
+          return pca.acquireTokenPopup({ scopes: SCOPES }).then(function (r) { account = r.account; pca.setActiveAccount(account); return r.accessToken; });
+        }
+        throw e;
+      });
+  }
+  function api(path, opts) {
+    opts = opts || {};
+    return getToken().then(function (token) {
+      var headers = Object.assign({}, opts.headers || {}, { "X-user-token": token });
+      return fetch(path, Object.assign({}, opts, { headers: headers }));
+    });
+  }
+  function apiErr(r) { return r.json().then(function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); }, function () { throw new Error("HTTP " + r.status); }); }
 
-    <!-- progress -->
-    <div class="progress" id="progress" hidden>
-      <div class="label" id="progressLabel"></div>
-      <div class="bar"><span id="progressFill"></span></div>
-    </div>
+  sap.ui.getCore().attachInit(function () {
+    sap.ui.require([
+      "sap/m/App", "sap/m/Page", "sap/m/Table", "sap/m/Column", "sap/m/ColumnListItem",
+      "sap/m/Text", "sap/m/Link", "sap/m/Label", "sap/m/OverflowToolbar", "sap/m/ToolbarSpacer",
+      "sap/m/Title", "sap/m/Button", "sap/m/Dialog", "sap/m/ComboBox", "sap/ui/core/ListItem",
+      "sap/m/ProgressIndicator", "sap/m/MessageToast", "sap/m/MessageBox", "sap/m/VBox",
+      "sap/m/MenuButton", "sap/m/Menu", "sap/m/MenuItem", "sap/ui/model/json/JSONModel",
+      "sap/ui/core/library", "sap/m/library"
+    ], function (App, Page, Table, Column, ColumnListItem, Text, Link, Label, OverflowToolbar, ToolbarSpacer,
+                 Title, Button, Dialog, ComboBox, ListItem, ProgressIndicator, MessageToast, MessageBox, VBox,
+                 MenuButton, Menu, MenuItem, JSONModel, coreLib, mLib) {
 
-    <div class="toolbar">
-      <button class="danger" id="deleteBtn" type="button" disabled>Delete selected</button>
-      <span class="status" id="selCount"></span>
-    </div>
-
-    <table>
-      <thead>
-        <tr>
-          <th class="mid"><input type="checkbox" id="selAll" title="Select all" /></th>
-          <th class="sortable" data-sort="fileName">File name</th>
-          <th>Type</th>
-          <th class="num">Size (KB)</th>
-          <th>Created by</th>
-          <th class="sortable" data-sort="createdAt">Created on</th>
-        </tr>
-      </thead>
-      <tbody id="rows"></tbody>
-    </table>
-    <div class="empty" id="empty" hidden>No documents yet.</div>
-  </div>
-
-  <script>
-    (function () {
-      "use strict";
-
-      var AZURE_CLIENT_ID = "6e70fc21-4a12-4191-803f-1433e14e7ac0";
-      var AZURE_TENANT_ID = "0f861177-7722-4f06-8db9-3384e5321a9f";
-      var SCOPES = ["api://" + AZURE_CLIENT_ID + "/access_as_user"];
-
-      var q = new URLSearchParams(location.search);
-      var type = (q.get("type") || "").toLowerCase();
-      var id = q.get("id") || "";
-      var VALID_TYPES = ["account", "opportunity", "quote", "rfq"];
-      var LABEL = { account: "Account", opportunity: "Opportunity", quote: "Sales Quote", rfq: "RFQ" };
-      try {
-        if (type && id) { sessionStorage.setItem("panel.type", type); sessionStorage.setItem("panel.id", id); }
-        else { if (!type) type = (sessionStorage.getItem("panel.type") || "").toLowerCase(); if (!id) id = sessionStorage.getItem("panel.id") || ""; }
-      } catch (e) { /* private mode */ }
-      var base = "/migration/panel/" + encodeURIComponent(type) + "/" + encodeURIComponent(id);
-
-      var $ = function (s) { return document.querySelector(s); };
-      var msgEl;
-      function msg(text, kind) { if (!msgEl) return; msgEl.textContent = text || ""; msgEl.className = "msg" + (text ? " " + (kind || "err") : ""); }
-      function esc(s) { var d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML; }
-      function fmtDate(v) { if (!v) return ""; var m = String(v).match(/\/Date\((\d+)/); var d = m ? new Date(Number(m[1])) : new Date(v); return isNaN(d) ? String(v) : d.toLocaleString(); }
-      function dateVal(v) { if (!v) return 0; var m = String(v).match(/\/Date\((\d+)/); var d = m ? new Date(Number(m[1])) : new Date(v); return isNaN(d) ? 0 : d.getTime(); }
-
-      // ---- document type codes (searchable dropdown source) ----
+      var model = new JSONModel({ rows: [], count: 0, who: "" });
+      var sortKey = "createdAt", sortDir = -1;
       var TYPE_CODES = null;
+
       function loadTypes() {
         if (TYPE_CODES) return Promise.resolve(TYPE_CODES);
-        return fetch("/migration-ui/ext/typeCodes.json")
-          .then(function (r) { return r.ok ? r.json() : []; })
-          .then(function (list) { TYPE_CODES = (list && list.length) ? list : [{ code: "10001", desc: "Standard Attachment" }]; return TYPE_CODES; })
+        return fetch("/migration-ui/ext/typeCodes.json").then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (l) { TYPE_CODES = (l && l.length) ? l : [{ code: "10001", desc: "Standard Attachment" }]; return TYPE_CODES; })
           .catch(function () { TYPE_CODES = [{ code: "10001", desc: "Standard Attachment" }]; return TYPE_CODES; });
       }
-      function typeOptions(selected) {
-        return TYPE_CODES.map(function (t) {
-          return '<option value="' + esc(t.code) + '"' + (t.code === selected ? " selected" : "") + ">" + esc(t.desc + " (" + t.code + ")") + "</option>";
-        }).join("");
-      }
 
-      // ---- MSAL (popup, iframe-safe) ----
-      var pca, account;
-      function msalInit() {
-        pca = new msal.PublicClientApplication({
-          auth: { clientId: AZURE_CLIENT_ID, authority: "https://login.microsoftonline.com/" + AZURE_TENANT_ID, redirectUri: location.origin + "/panel/index.html" },
-          cache: { cacheLocation: "localStorage" }
-        });
-        return pca.initialize()
-          .then(function () { return pca.handleRedirectPromise(); })
-          .then(function (resp) {
-            if (resp && resp.account) pca.setActiveAccount(resp.account);
-            account = pca.getActiveAccount() || pca.getAllAccounts()[0] || null;
-            if (account) pca.setActiveAccount(account);
-            return !!account;
-          });
-      }
-      function signIn() {
-        // Popup (not redirect) so it works inside the C4C iframe.
-        return pca.loginPopup({ scopes: SCOPES }).then(function (resp) {
-          account = resp.account; pca.setActiveAccount(account); return true;
-        });
-      }
-      function getToken() {
-        return pca.acquireTokenSilent({ scopes: SCOPES, account: account })
-          .then(function (r) { return r.accessToken; })
-          .catch(function (e) {
-            if (e instanceof msal.InteractionRequiredAuthError) {
-              return pca.acquireTokenPopup({ scopes: SCOPES }).then(function (r) { account = r.account; pca.setActiveAccount(account); return r.accessToken; });
-            }
-            throw e;
-          });
-      }
-      function api(path, opts) {
-        opts = opts || {};
-        return getToken().then(function (token) {
-          var headers = Object.assign({}, opts.headers || {}, { "X-user-token": token });
-          return fetch(path, Object.assign({}, opts, { headers: headers }));
-        });
-      }
-      function readError(r) {
-        return r.json().then(function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); }, function () { throw new Error("HTTP " + r.status); });
-      }
+      // ---------- main table ----------
+      var oTable = new Table({
+        mode: mLib.ListMode.MultiSelect,
+        growing: true, growingThreshold: 100, sticky: [mLib.Sticky.ColumnHeaders, mLib.Sticky.HeaderToolbar],
+        noDataText: "No documents yet.",
+        headerToolbar: new OverflowToolbar({ content: [
+          new Title({ text: "Attachments ({/count})" }),
+          new ToolbarSpacer(),
+          new MenuButton({ text: "Sort", icon: "sap-icon://sort", menu: new Menu({ items: [
+            new MenuItem({ text: "File Name", press: function () { applySort("fileName"); } }),
+            new MenuItem({ text: "Created On", press: function () { applySort("createdAt"); } })
+          ] }) }),
+          new Button({ text: "Upload", type: "Emphasized", icon: "sap-icon://upload", press: pickFiles }),
+          new Button({ text: "Delete", icon: "sap-icon://delete", press: onDelete }),
+          new Button({ text: "Download all", icon: "sap-icon://download", press: function () { downloadBlob(base + "/download-all", type + "_" + id + ".zip"); } }),
+          new Button({ icon: "sap-icon://refresh", tooltip: "Refresh", press: load })
+        ] }),
+        columns: [
+          new Column({ header: new Label({ text: "File Name" }) }),
+          new Column({ header: new Label({ text: "Document Type" }) }),
+          new Column({ header: new Label({ text: "Type" }), minScreenWidth: "Tablet", demandPopin: true }),
+          new Column({ header: new Label({ text: "Size (kB)" }), hAlign: "End", minScreenWidth: "Tablet", demandPopin: true }),
+          new Column({ header: new Label({ text: "Created By" }), minScreenWidth: "Tablet", demandPopin: true }),
+          new Column({ header: new Label({ text: "Created On" }) })
+        ],
+        items: { path: "/rows", template: new ColumnListItem({ cells: [
+          new Link({ text: "{fileName}", press: function (e) { var r = e.getSource().getBindingContext().getObject(); downloadBlob(base + "/download/" + encodeURIComponent(r.id), r.fileName || r.id); } }),
+          new Text({ text: "{documentType}" }),
+          new Text({ text: "{mimeType}" }),
+          new Text({ text: "{fileSizeKB}" }),
+          new Text({ text: "{createdBy}" }),
+          new Text({ text: "{createdOnText}" })
+        ] }) }
+      });
 
-      // ---- list + sort ----
-      var current = [];        // current attachment list
-      var sortKey = "createdAt", sortDir = -1; // default: newest first
-      function render() {
-        var tbody = $("#rows");
-        if (!current.length) { tbody.innerHTML = ""; $("#empty").hidden = false; updateSel(); return; }
-        $("#empty").hidden = true;
-        var list = current.slice().sort(function (a, b) {
+      var oPage = new Page({
+        title: (LABEL[type] || type) + " documents",
+        showSubHeader: false,
+        content: [oTable]
+      });
+      // show the id + signed-in user as a small subtitle via the page's landmark
+      oPage.addStyleClass("sapUiContentPadding");
+      var oApp = new App({ pages: [oPage] });
+      oApp.setModel(model);
+
+      function sortRows() {
+        var rows = model.getProperty("/rows").slice();
+        rows.sort(function (a, b) {
           var av, bv;
-          if (sortKey === "createdAt") { av = dateVal(a.createdAt); bv = dateVal(b.createdAt); }
+          if (sortKey === "createdAt") { av = a._ts || 0; bv = b._ts || 0; }
           else { av = (a.fileName || "").toLowerCase(); bv = (b.fileName || "").toLowerCase(); }
           return (av < bv ? -1 : av > bv ? 1 : 0) * sortDir;
         });
-        tbody.innerHTML = list.map(function (a) {
-          return "<tr>" +
-            '<td class="mid"><input type="checkbox" class="rowsel" data-id="' + esc(a.id) + '" /></td>' +
-            '<td><a class="link" data-dl="' + esc(a.id) + '" data-name="' + esc(a.fileName || a.id) + '">' + esc(a.fileName || a.id) + "</a></td>" +
-            "<td>" + esc(a.documentType || "") + "</td>" +
-            '<td class="num">' + esc(a.fileSizeKB != null ? a.fileSizeKB : "") + "</td>" +
-            "<td>" + esc(a.createdBy || "") + "</td>" +
-            "<td>" + esc(fmtDate(a.createdAt)) + "</td></tr>";
-        }).join("");
-        Array.prototype.forEach.call(document.querySelectorAll("[data-dl]"), function (el) {
-          el.onclick = function () { downloadBlob(base + "/download/" + encodeURIComponent(el.getAttribute("data-dl")), el.getAttribute("data-name")); };
-        });
-        Array.prototype.forEach.call(document.querySelectorAll(".rowsel"), function (el) { el.onchange = updateSel; });
-        $("#selAll").checked = false;
-        updateSel();
+        model.setProperty("/rows", rows);
       }
-      function selectedIds() {
-        return Array.prototype.slice.call(document.querySelectorAll(".rowsel:checked")).map(function (el) { return el.getAttribute("data-id"); });
+      function applySort(key) {
+        if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = key === "createdAt" ? -1 : 1; }
+        sortRows();
       }
-      function updateSel() {
-        var n = selectedIds().length;
-        $("#deleteBtn").disabled = n === 0;
-        $("#selCount").textContent = n ? (n + " selected") : "";
+
+      function mapRow(a) {
+        var d = parseC4CDate(a.createdAt);
+        return {
+          id: a.id, fileName: a.fileName, documentType: a.documentType || "", mimeType: a.mimeType || "",
+          fileSizeKB: a.fileSizeKB != null ? a.fileSizeKB : "", createdBy: a.createdBy || "",
+          createdOnText: d ? d.toLocaleString() : "", _ts: d ? d.getTime() : 0
+        };
       }
 
       function load() {
-        msg("");
-        return api(base + "/attachments")
-          .then(function (r) { return r.ok ? r.json() : readError(r); })
-          .then(function (data) { current = (data && data.attachments) || []; render(); })
-          .catch(function (e) { msg(e.message, "err"); });
+        return api(base + "/attachments").then(function (r) { return r.ok ? r.json() : apiErr(r); })
+          .then(function (data) {
+            var list = ((data && data.attachments) || []).map(mapRow);
+            model.setProperty("/count", list.length);
+            model.setProperty("/rows", list);
+            sortRows();
+          })
+          .catch(function (e) { MessageBox.error(e.message); });
       }
 
       function downloadBlob(url, filename) {
-        msg("Downloading " + filename + "…", "ok");
-        api(url).then(function (r) { return r.ok ? r.blob() : readError(r); }).then(function (blob) {
+        MessageToast.show("Downloading " + filename + "…");
+        api(url).then(function (r) { return r.ok ? r.blob() : apiErr(r); }).then(function (blob) {
           var u = URL.createObjectURL(blob);
           var a = document.createElement("a"); a.href = u; a.download = filename || "download";
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(function () { URL.revokeObjectURL(u); }, 15000);
-          msg("");
-        }).catch(function (e) { msg("Download failed: " + e.message, "err"); });
+        }).catch(function (e) { MessageBox.error("Download failed: " + e.message); });
       }
 
-      // ---- progress bar with gradual creep per item ----
-      var creepTimer = null;
-      function setBar(pct, label) {
-        pct = Math.max(0, Math.min(100, pct));
-        $("#progressFill").style.width = pct + "%";
-        $("#progressLabel").textContent = Math.round(pct) + "%  " + (label || "");
-      }
-      function creep(startPct, capPct, label) {
-        if (creepTimer) clearInterval(creepTimer);
-        var cur = startPct; setBar(cur, label);
-        creepTimer = setInterval(function () {
-          if (cur < capPct) { cur += Math.max(0.4, (capPct - cur) * 0.06); if (cur > capPct) cur = capPct; setBar(cur, label); }
-        }, 150);
-      }
-      function stopCreep() { if (creepTimer) { clearInterval(creepTimer); creepTimer = null; } }
-      function showProgress(on) { $("#progress").hidden = !on; }
-
-      // Run a sequence of async tasks (one per item) behind the progress bar.
+      // ---------- progress helper (gradual creep per item) ----------
       function runBatch(items, worker, verb) {
-        var total = items.length, finished = 0, failures = [];
-        showProgress(true);
+        var total = items.length, finished = 0, failures = [], timer = null;
+        var prog = new ProgressIndicator({ width: "100%", percentValue: 0, displayValue: "0%", showValue: true, state: "Information" });
+        var status = new Text({ text: "Starting…" });
+        var closeBtn = new Button({ text: "Close", visible: false, press: function () { dlg.close(); } });
+        var dlg = new Dialog({
+          title: verb + " " + total + " item" + (total === 1 ? "" : "s"), contentWidth: "30rem",
+          escapeHandler: function (o) { closeBtn.getVisible() ? o.resolve() : o.reject(); },
+          content: [new VBox({ items: [status, prog] }).addStyleClass("sapUiContentPadding")],
+          endButton: closeBtn, afterClose: function () { dlg.destroy(); }
+        });
+        dlg.open();
+        function setPct(p) { p = Math.max(0, Math.min(100, p)); prog.setPercentValue(p); prog.setDisplayValue(Math.round(p) + "%  (" + finished + " / " + total + ")"); }
+        function creep(s, c) { if (timer) clearInterval(timer); var cur = s; setPct(cur); timer = setInterval(function () { if (cur < c) { cur += Math.max(0.4, (c - cur) * 0.06); if (cur > c) cur = c; setPct(cur); } }, 150); }
+        function stop() { if (timer) { clearInterval(timer); timer = null; } }
         return items.reduce(function (p, item, i) {
           return p.then(function () {
-            var bandStart = i / total * 100, bandEnd = (i + 1) / total * 100;
-            creep(bandStart, bandEnd - Math.min(3, (bandEnd - bandStart) * 0.4), verb + " " + (i + 1) + " of " + total + ": " + (item.label || ""));
-            return worker(item)
-              .then(function () { }, function (e) { failures.push({ name: item.label, error: (e && e.message) || "error" }); })
-              .then(function () { finished = i + 1; stopCreep(); setBar(finished / total * 100, verb + " " + finished + " of " + total); });
+            status.setText(verb + " " + (i + 1) + " of " + total + ": " + (item.label || ""));
+            var bs = i / total * 100, be = (i + 1) / total * 100;
+            creep(bs, be - Math.min(3, (be - bs) * 0.4));
+            return worker(item).then(function () {}, function (e) { failures.push({ name: item.label, error: (e && e.message) || "error" }); })
+              .then(function () { finished = i + 1; stop(); setPct(finished / total * 100); });
           });
         }, Promise.resolve()).then(function () {
-          stopCreep(); setBar(100, "");
-          setTimeout(function () { showProgress(false); }, 600);
+          stop(); setPct(100);
+          if (failures.length) { prog.setState("Warning"); status.setText((total - failures.length) + " done, " + failures.length + " failed."); closeBtn.setVisible(true);
+            MessageBox.warning((total - failures.length) + " of " + total + " " + verb.toLowerCase() + ".\n\nFailed:\n" + failures.map(function (f) { return "• " + f.name + ": " + f.error; }).join("\n"));
+          } else { prog.setState("Success"); status.setText("All " + total + " done."); setTimeout(function () { dlg.close(); }, 800); }
           return { ok: total - failures.length, failures: failures, total: total };
         });
       }
 
-      // ---- staging + upload (with per-file document type) ----
-      var staged = []; // {file, typeCode}
-      function stage(files) {
-        var list = Array.prototype.slice.call(files || []);
-        if (!list.length) return;
-        loadTypes().then(function () {
-          staged = list.map(function (f) { return { file: f, typeCode: "10001" }; });
-          $("#stagedRows").innerHTML = staged.map(function (s, i) {
-            return "<tr><td>" + esc(s.file.name) + '</td><td><select data-i="' + i + '">' + typeOptions("10001") + "</select></td></tr>";
-          }).join("");
-          Array.prototype.forEach.call(document.querySelectorAll("#stagedRows select"), function (sel) {
-            sel.onchange = function () { staged[Number(sel.getAttribute("data-i"))].typeCode = sel.value; };
+      // ---------- upload (type picker) ----------
+      function pickFiles() {
+        var input = document.createElement("input"); input.type = "file"; input.multiple = true; input.style.display = "none";
+        document.body.appendChild(input);
+        input.onchange = function () { var files = Array.prototype.slice.call(input.files || []); input.remove(); if (files.length) openTypeDialog(files); };
+        input.click();
+      }
+      function openTypeDialog(files) {
+        loadTypes().then(function (types) {
+          var dm = new JSONModel({ types: types, files: files.map(function (f) { return { name: f.name, typeCode: "10001" }; }) });
+          var stbl = new Table({ inset: false, columns: [new Column({ header: new Label({ text: "File" }) }), new Column({ header: new Label({ text: "Document Type" }), width: "24rem" })],
+            items: { path: "/files", template: new ColumnListItem({ cells: [
+              new Text({ text: "{name}" }),
+              new ComboBox({ width: "24rem", selectedKey: "{typeCode}", showSecondaryValues: true, filterSecondaryValues: true,
+                items: { path: "/types", template: new ListItem({ key: "{code}", text: "{desc}", additionalText: "{code}" }) } })
+            ] }) } });
+          stbl.setModel(dm);
+          var dlg = new Dialog({ title: "Upload " + files.length + " file" + (files.length === 1 ? "" : "s"), contentWidth: "46rem",
+            content: [stbl], afterClose: function () { dlg.destroy(); },
+            beginButton: new Button({ text: "Upload", type: "Emphasized", press: function () {
+              var rows = dm.getProperty("/files"); dlg.close();
+              var items = files.map(function (f, i) { return { label: f.name, file: f, typeCode: rows[i].typeCode }; });
+              runBatch(items, function (it) {
+                return api(base + "/upload", { method: "POST", headers: { "x-file-name": encodeURIComponent(it.file.name), "x-type-code": it.typeCode || "", "Content-Type": it.file.type || "application/octet-stream" }, body: it.file })
+                  .then(function (r) { return r.ok ? r.json() : apiErr(r); });
+              }, "Uploading").then(function (res) { if (!res.failures.length) MessageToast.show(res.total + " file" + (res.total === 1 ? "" : "s") + " uploaded."); load(); });
+            } }),
+            endButton: new Button({ text: "Cancel", press: function () { dlg.close(); } })
           });
-          $("#staged").hidden = false;
-          $("#dropzone").hidden = true;
-        });
-      }
-      function clearStage() { staged = []; $("#staged").hidden = true; $("#dropzone").hidden = false; $("#fileInput").value = ""; }
-
-      function doUpload() {
-        if (!staged.length) return;
-        var items = staged.map(function (s) { return { label: s.file.name, file: s.file, typeCode: s.typeCode }; });
-        $("#staged").hidden = true;
-        runBatch(items, function (it) {
-          return api(base + "/upload", {
-            method: "POST",
-            headers: { "x-file-name": encodeURIComponent(it.file.name), "x-type-code": it.typeCode || "", "Content-Type": it.file.type || "application/octet-stream" },
-            body: it.file
-          }).then(function (r) { return r.ok ? r.json() : readError(r); });
-        }, "Uploading").then(function (res) {
-          clearStage();
-          if (res.failures.length) msg(res.ok + " uploaded, " + res.failures.length + " failed:\n" + res.failures.map(function (f) { return "• " + f.name + ": " + f.error; }).join("\n"), res.ok ? "ok" : "err");
-          else msg(res.total + " file" + (res.total === 1 ? "" : "s") + " uploaded.", "ok");
-          load();
+          dlg.open();
         });
       }
 
-      function doDelete() {
-        var ids = selectedIds();
-        if (!ids.length) return;
-        var byId = {}; current.forEach(function (a) { byId[a.id] = a; });
-        if (!window.confirm("Delete " + ids.length + " attachment" + (ids.length === 1 ? "" : "s") + "? This cannot be undone.")) return;
-        var items = ids.map(function (x) { return { label: (byId[x] && byId[x].fileName) || x, id: x }; });
-        runBatch(items, function (it) {
-          return api(base + "/delete/" + encodeURIComponent(it.id), { method: "POST" }).then(function (r) { return r.ok ? r.json() : readError(r); });
-        }, "Deleting").then(function (res) {
-          if (res.failures.length) msg(res.ok + " deleted, " + res.failures.length + " failed:\n" + res.failures.map(function (f) { return "• " + f.name + ": " + f.error; }).join("\n"), res.ok ? "ok" : "err");
-          else msg(res.total + " attachment" + (res.total === 1 ? "" : "s") + " deleted.", "ok");
-          load();
+      // ---------- delete ----------
+      function onDelete() {
+        var sel = oTable.getSelectedContexts().map(function (c) { return c.getObject(); });
+        if (!sel.length) { MessageBox.information("Select one or more attachments to delete."); return; }
+        MessageBox.confirm("Delete " + sel.length + " attachment" + (sel.length === 1 ? "" : "s") + "? This cannot be undone.", {
+          title: "Delete", actions: [MessageBox.Action.DELETE, MessageBox.Action.CANCEL], emphasizedAction: MessageBox.Action.DELETE,
+          onClose: function (a) {
+            if (a !== MessageBox.Action.DELETE) return;
+            var items = sel.map(function (r) { return { label: r.fileName || r.id, id: r.id }; });
+            runBatch(items, function (it) { return api(base + "/delete/" + encodeURIComponent(it.id), { method: "POST" }).then(function (r) { return r.ok ? r.json() : apiErr(r); }); }, "Deleting")
+              .then(function (res) { oTable.removeSelections(true); if (!res.failures.length) MessageToast.show(res.total + " deleted."); load(); });
+          }
         });
       }
 
-      // ---- wire the app once signed in ----
-      function startApp() {
-        $("#gate").hidden = true; $("#app").hidden = false;
-        msgEl = $("#msg");
-        $("#title").textContent = (LABEL[type] || type) + " documents";
-        $("#subtitle").textContent = id;
-        var name = account && (account.name || account.username);
-        if (name) $("#who").textContent = "Signed in as " + name;
+      // ---------- drag & drop (OS files) onto the page ----------
+      function wireDnd() {
+        var dom = oApp.getDomRef(); if (!dom || dom.__dnd) return; dom.__dnd = true;
+        var hl = function (on) { dom.style.outline = on ? "2px dashed var(--sapButton_Emphasized_BorderColor, #0070f2)" : ""; dom.style.outlineOffset = "-3px"; };
+        ["dragenter", "dragover"].forEach(function (ev) { dom.addEventListener(ev, function (e) { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = "copy"; hl(true); }); });
+        ["dragleave", "dragend"].forEach(function (ev) { dom.addEventListener(ev, function (e) { if (!dom.contains(e.relatedTarget)) hl(false); }); });
+        dom.addEventListener("drop", function (e) { e.preventDefault(); hl(false); var files = e.dataTransfer && e.dataTransfer.files ? Array.prototype.slice.call(e.dataTransfer.files) : []; if (files.length) openTypeDialog(files); });
+      }
 
-        $("#refreshBtn").onclick = load;
-        $("#zipBtn").onclick = function () { downloadBlob(base + "/download-all", (type + "_" + id) + ".zip"); };
-        $("#addBtn").onclick = function () { $("#fileInput").click(); };
-        $("#fileInput").onchange = function () { stage($("#fileInput").files); };
-        $("#cancelStage").onclick = clearStage;
-        $("#uploadBtn").onclick = doUpload;
-        $("#deleteBtn").onclick = doDelete;
-        $("#selAll").onchange = function () {
-          var on = $("#selAll").checked;
-          Array.prototype.forEach.call(document.querySelectorAll(".rowsel"), function (el) { el.checked = on; });
-          updateSel();
-        };
-        Array.prototype.forEach.call(document.querySelectorAll("th.sortable"), function (th) {
-          th.onclick = function () {
-            var k = th.getAttribute("data-sort");
-            if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = k === "createdAt" ? -1 : 1; }
-            render();
-          };
-        });
+      // ---------- boot (single App, gate page + main page) ----------
+      var gateBox = new VBox({ justifyContent: "Center", alignItems: "Center", height: "70vh" }).addStyleClass("sapUiContentPadding");
+      var gatePage = new Page({ showHeader: false, content: [gateBox] });
+      oApp.addPage(gatePage);
+      oApp.setInitialPage(gatePage);
+      oApp.placeAt("content");
 
-        // drag & drop onto the drop zone
-        var dz = $("#dropzone");
-        ["dragenter", "dragover"].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.add("hover"); }); });
-        ["dragleave", "dragend"].forEach(function (ev) { dz.addEventListener(ev, function (e) { e.preventDefault(); e.stopPropagation(); dz.classList.remove("hover"); }); });
-        dz.addEventListener("drop", function (e) {
-          e.preventDefault(); e.stopPropagation(); dz.classList.remove("hover");
-          var files = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : null;
-          if (files && files.length) stage(files);
-        });
-
+      function showGate(text, withButton) {
+        gateBox.destroyItems();
+        gateBox.addItem(new Text({ text: text }));
+        if (withButton) {
+          gateBox.addItem(new Button({ text: "Sign in", type: "Emphasized", press: function () {
+            showGate("Opening sign-in…", false);
+            signIn().then(start).catch(function (e) { showGate("Sign-in failed: " + ((e && e.message) || e), true); });
+          } }).addStyleClass("sapUiSmallMarginTop"));
+        }
+        oApp.to(gatePage.getId());
+      }
+      function start() {
+        var who = account && (account.name || account.username);
+        oPage.setTitle((LABEL[type] || type) + " documents" + (who ? "  ·  " + who : ""));
+        oApp.to(oPage.getId());
+        setTimeout(wireDnd, 600);
         load();
       }
 
-      function showGate(text, withButton) {
-        var g = $("#gate"); g.hidden = false; $("#app").hidden = true;
-        g.innerHTML = esc(text) + (withButton ? '<br><button id="signinBtn" type="button">Sign in</button>' : "");
-        if (withButton) {
-          $("#signinBtn").onclick = function () {
-            g.textContent = "Opening sign-in…";
-            signIn().then(startApp).catch(function (e) { showGate("Sign-in failed: " + ((e && e.message) || e), true); });
-          };
-        }
-      }
-
-      // ---- boot ----
-      if (typeof msal === "undefined") { showGate("Could not load the sign-in library (MSAL). Check your network/CSP.", false); return; }
-      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) {
-        showGate("Missing or invalid ?type= and ?id= in the URL. Expected one of: " + VALID_TYPES.join(", ") + ".", false);
-        return;
-      }
+      if (typeof msal === "undefined") { showGate("Could not load the sign-in library (MSAL).", false); return; }
+      if (!type || VALID_TYPES.indexOf(type) < 0 || !id) { showGate("Missing or invalid ?type= and ?id= in the URL.", false); return; }
       msalInit().then(function (signedIn) {
-        if (signedIn) { startApp(); return; }
-        // Popups require a user gesture, so present a Sign in button.
+        if (signedIn) { start(); return; }
         showGate("Please sign in to view the documents for this " + (LABEL[type] || type) + ".", true);
-      }).catch(function (e) {
-        showGate("Sign-in init failed: " + ((e && e.message) || e), true);
-      });
-    })();
-  </script>
-</body>
+      }).catch(function (e) { showGate("Sign-in init failed: " + ((e && e.message) || e), true); });
+    });
+  });
+})();
+</script>
 </html>
