@@ -51,6 +51,11 @@ sap.ui.define([
     }, true);
   }
 
+  // Wire immediately when this module is loaded by FE - the extension lifecycle
+  // hooks (onInit/onAfterRendering) are not reliably invoked in this setup, and
+  // the document-level handler needs no controller instance anyway.
+  wireOnce();
+
   return ControllerExtension.extend("cx.migration.attachments.ext.ObjectPageExt", {
     onInit: function () { wireOnce(); },
     onAfterRendering: function () { wireOnce(); }
