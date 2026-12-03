@@ -1,0 +1,690 @@
+[
+{
+"code": "10001",
+"desc": "Standard Attachment"
+},
+{
+"code": "10002",
+"desc": "Original Document"
+},
+{
+"code": "10003",
+"desc": "Incident Context"
+},
+{
+"code": "10004",
+"desc": "Curriculum Vitae"
+},
+{
+"code": "10005",
+"desc": "Policy"
+},
+{
+"code": "10006",
+"desc": "Certificate"
+},
+{
+"code": "10007",
+"desc": "Skills Profile"
+},
+{
+"code": "10008",
+"desc": "Requirements Specification"
+},
+{
+"code": "10009",
+"desc": "Summary"
+},
+{
+"code": "10010",
+"desc": "Employee Image"
+},
+{
+"code": "10011",
+"desc": "Product Image"
+},
+{
+"code": "10012",
+"desc": "Thumbnail"
+},
+{
+"code": "10013",
+"desc": "Image"
+},
+{
+"code": "10014",
+"desc": "Graphical Instruction"
+},
+{
+"code": "10015",
+"desc": "Technical Drawing"
+},
+{
+"code": "10016",
+"desc": "Business Partner Image"
+},
+{
+"code": "10017",
+"desc": "Business Card"
+},
+{
+"code": "10018",
+"desc": "Product Specification"
+},
+{
+"code": "10019",
+"desc": "Application"
+},
+{
+"code": "10020",
+"desc": "Protocol"
+},
+{
+"code": "10021",
+"desc": "Job Description"
+},
+{
+"code": "10022",
+"desc": "Inspection Instruction"
+},
+{
+"code": "10023",
+"desc": "Inspection Method"
+},
+{
+"code": "10024",
+"desc": "Sample-Drawing Instruction"
+},
+{
+"code": "10025",
+"desc": "Certificate of Analysis"
+},
+{
+"code": "10026",
+"desc": "Technical Delivery Terms"
+},
+{
+"code": "10027",
+"desc": "Quality Assurance Agreement"
+},
+{
+"code": "10028",
+"desc": "Finding"
+},
+{
+"code": "10029",
+"desc": "Plain Invoice Text"
+},
+{
+"code": "10030",
+"desc": "System Status Information"
+},
+{
+"code": "10031",
+"desc": "Product Safety Sheet"
+},
+{
+"code": "10032",
+"desc": "Manual Visit Report"
+},
+{
+"code": "10033",
+"desc": "Catalog Data"
+},
+{
+"code": "10034",
+"desc": "Catalog Pictures"
+},
+{
+"code": "10035",
+"desc": "Specification & Results"
+},
+{
+"code": "10036",
+"desc": "CAD Viewable"
+},
+{
+"code": "10037",
+"desc": "Primary CAD Viewable"
+},
+{
+"code": "10038",
+"desc": "Confidential"
+},
+{
+"code": "10039",
+"desc": "Incoming Messsage/File"
+},
+{
+"code": "10040",
+"desc": "Outgoing Message/File"
+},
+{
+"code": "10041",
+"desc": "Technical Service Parameters"
+},
+{
+"code": "10042",
+"desc": "Product Requirement Specification"
+},
+{
+"code": "10043",
+"desc": "Details for Supplier"
+},
+{
+"code": "10044",
+"desc": "Invoice"
+},
+{
+"code": "10045",
+"desc": "Deliver Note"
+},
+{
+"code": "10046",
+"desc": "Export accompanying document (EAD)"
+},
+{
+"code": "10047",
+"desc": "Multimedia"
+},
+{
+"code": "10048",
+"desc": "Web Document"
+},
+{
+"code": "10049",
+"desc": "Maps"
+},
+{
+"code": "10050",
+"desc": "News"
+},
+{
+"code": "10051",
+"desc": "Web Page"
+},
+{
+"code": "10052",
+"desc": "Maps"
+},
+{
+"code": "10053",
+"desc": "Search Engines"
+},
+{
+"code": "10054",
+"desc": "DATEV Header File"
+},
+{
+"code": "10055",
+"desc": "DATEV Postings File"
+},
+{
+"code": "10056",
+"desc": "DATEV Customer Masterdata File"
+},
+{
+"code": "10057",
+"desc": "DATEV Supplier Masterdata File"
+},
+{
+"code": "10058",
+"desc": "DATEV Account Masterdata File"
+},
+{
+"code": "10059",
+"desc": "Manual"
+},
+{
+"code": "10060",
+"desc": "FAQ"
+},
+{
+"code": "10061",
+"desc": "Best Practice"
+},
+{
+"code": "10062",
+"desc": "Manual"
+},
+{
+"code": "10063",
+"desc": "Guideline"
+},
+{
+"code": "10064",
+"desc": "Declaration File"
+},
+{
+"code": "10065",
+"desc": "Itemized List"
+},
+{
+"code": "10066",
+"desc": "Proof of Export"
+},
+{
+"code": "10067",
+"desc": "Export Message File"
+},
+{
+"code": "10068",
+"desc": "Internal Attachment"
+},
+{
+"code": "10069",
+"desc": "WEKTRA Help Document"
+},
+{
+"code": "10070",
+"desc": "Marketing Information"
+},
+{
+"code": "10071",
+"desc": "Project Document"
+},
+{
+"code": "10072",
+"desc": "Warehouse Confirmation"
+},
+{
+"code": "10073",
+"desc": "IT Administration Script"
+},
+{
+"code": "10074",
+"desc": "Contact data"
+},
+{
+"code": "10075",
+"desc": "Inventory Notification"
+},
+{
+"code": "10076",
+"desc": "Pro Forma Invoice"
+},
+{
+"code": "10077",
+"desc": "Quality Assurance Document"
+},
+{
+"code": "10078",
+"desc": "Avatar Image"
+},
+{
+"code": "10079",
+"desc": "Account-Specific Attachment"
+},
+{
+"code": "10080",
+"desc": "Employee-Specific Attachment"
+},
+{
+"code": "10081",
+"desc": "House Bank-Specific Attachment"
+},
+{
+"code": "10082",
+"desc": "Supplier-Specific Attachment"
+},
+{
+"code": "10083",
+"desc": "Tax Authority-Specific Attachment"
+},
+{
+"code": "10084",
+"desc": "Centrally Scanned Document"
+},
+{
+"code": "10085",
+"desc": "Campaign Export File"
+},
+{
+"code": "10086",
+"desc": "Graphical Signature of Seller"
+},
+{
+"code": "10087",
+"desc": "Graphical Signature of Buyer"
+},
+{
+"code": "10088",
+"desc": "Graphical Signature of Empl. Responsible"
+},
+{
+"code": "10089",
+"desc": "Questionnaire Style Document"
+},
+{
+"code": "10091",
+"desc": "Analytical Report Subresult"
+},
+{
+"code": "10092",
+"desc": "Graphical Signature of Payer"
+},
+{
+"code": "10093",
+"desc": "Graphical Signature of Recipient"
+},
+{
+"code": "10094",
+"desc": "Graphical Signature of Agent"
+},
+{
+"code": "10095",
+"desc": "Graphical Signature of Technician"
+},
+{
+"code": "10096",
+"desc": "Questionnaire Signature"
+},
+{
+"code": "10097",
+"desc": "Store Layout"
+},
+{
+"code": "10098",
+"desc": "Attachment for Customer"
+},
+{
+"code": "10099",
+"desc": "Attachment from Customer"
+},
+{
+"code": "10110",
+"desc": "XSL Transformation File"
+},
+{
+"code": "10998",
+"desc": "Relevant for Outbound Delivery"
+},
+{
+"code": "10999",
+"desc": "Proof of Delivery"
+},
+{
+"code": "11000",
+"desc": "E-Mail Inline Image"
+},
+{
+"code": "11001",
+"desc": "DATEV Business Partner Masterdata File"
+},
+{
+"code": "11002",
+"desc": "Output Data XML"
+},
+{
+"code": "11003",
+"desc": "Promotion Image"
+},
+{
+"code": "11004",
+"desc": "Final Agreement"
+},
+{
+"code": "11005",
+"desc": "E-mail Content"
+},
+{
+"code": "20906",
+"desc": "Relevat Test"
+},
+{
+"code": "Z8DRE",
+"desc": "8D-Report"
+},
+{
+"code": "ZADV",
+"desc": "Advice Note"
+},
+{
+"code": "ZAGRE",
+"desc": "Negotiations"
+},
+{
+"code": "ZAPP",
+"desc": "Customer Approval"
+},
+{
+"code": "ZAPP2",
+"desc": "Application Approval"
+},
+{
+"code": "ZAPQP",
+"desc": "APQP"
+},
+{
+"code": "ZAPRV",
+"desc": "AUT Approvals"
+},
+{
+"code": "ZAUTS",
+"desc": "Automotive Lessons Learned Survey"
+},
+{
+"code": "ZCALC",
+"desc": "Calculation"
+},
+{
+"code": "ZCERT",
+"desc": "Certificate"
+},
+{
+"code": "ZCINF",
+"desc": "Customer Information"
+},
+{
+"code": "ZCOMP",
+"desc": "Customer Complaint"
+},
+{
+"code": "ZCRED",
+"desc": "Credit Note"
+},
+{
+"code": "ZCUMM",
+"desc": "AUT Mind Map"
+},
+{
+"code": "ZCUVR",
+"desc": "Customer Visit Report"
+},
+{
+"code": "ZDCUS",
+"desc": "Drawing (Customer)"
+},
+{
+"code": "ZDEB",
+"desc": "Customer Debit"
+},
+{
+"code": "ZDEL1",
+"desc": "Delivery Note"
+},
+{
+"code": "ZDEL2",
+"desc": "Delivery Schedule"
+},
+{
+"code": "ZDTSS",
+"desc": "Drawing (TSS)"
+},
+{
+"code": "ZDTVE",
+"desc": "Drawing (Vendor)"
+},
+{
+"code": "ZDWG",
+"desc": "Drawing"
+},
+{
+"code": "ZFAGR",
+"desc": "Final Agreement"
+},
+{
+"code": "ZFEAS",
+"desc": "AUT Feasibility"
+},
+{
+"code": "ZINS",
+"desc": "Inspection Plan"
+},
+{
+"code": "ZINSP",
+"desc": "Inspection Report (ISIR, PPAP, FAIR)"
+},
+{
+"code": "ZITAR",
+"desc": "ITAR Acknowledgment"
+},
+{
+"code": "ZLELE",
+"desc": "AUT Lessons Learned"
+},
+{
+"code": "ZLFR",
+"desc": "Delivery Note"
+},
+{
+"code": "ZMAT",
+"desc": "Material Approval"
+},
+{
+"code": "ZMED",
+"desc": "Media Compatibility"
+},
+{
+"code": "ZOPHV",
+"desc": "AUT Project Handover"
+},
+{
+"code": "ZOQPL",
+"desc": "AUT Order to Quality Planning"
+},
+{
+"code": "ZORDE",
+"desc": "Order"
+},
+{
+"code": "ZORG",
+"desc": "Customer Org-Chart"
+},
+{
+"code": "ZPDK",
+"desc": "Picture of Defect"
+},
+{
+"code": "ZPNCR",
+"desc": "AUT Part Number Creation"
+},
+{
+"code": "ZPORD",
+"desc": "Purchase Order"
+},
+{
+"code": "ZPRIC",
+"desc": "Price List"
+},
+{
+"code": "ZPROJ",
+"desc": "Project Plan"
+},
+{
+"code": "ZQIT",
+"desc": "Upload Items"
+},
+{
+"code": "ZQIU",
+"desc": "Update"
+},
+{
+"code": "ZQST",
+"desc": "Questionnaire Market Intelligence"
+},
+{
+"code": "ZQUA",
+"desc": "Quality Attachment"
+},
+{
+"code": "ZQUTE",
+"desc": "Quote"
+},
+{
+"code": "ZSA",
+"desc": "Standard Attachments"
+},
+{
+"code": "ZSAL1",
+"desc": "Sales Excellence Strategy"
+},
+{
+"code": "ZSAL2",
+"desc": "Sales Excellence Documents"
+},
+{
+"code": "ZSAT",
+"desc": "Customer Satisfaction"
+},
+{
+"code": "ZSEVA",
+"desc": "Supplier Evaluation"
+},
+{
+"code": "ZSOAC",
+"desc": "Sales Order Acknowledgement"
+},
+{
+"code": "ZSPAG",
+"desc": "AUT Supplier Agreements"
+},
+{
+"code": "ZSPEC",
+"desc": "Specification"
+},
+{
+"code": "ZSTAN",
+"desc": "Standard / Norm"
+},
+{
+"code": "ZSTRG",
+"desc": "Strategy Plan"
+},
+{
+"code": "ZSUPQ",
+"desc": "Supplier Quotation"
+},
+{
+"code": "ZTDOC",
+"desc": "Technical Document"
+},
+{
+"code": "ZTEST",
+"desc": "Test Report"
+},
+{
+"code": "ZTRD",
+"desc": "Trade Show Protocol"
+},
+{
+"code": "Z_CON",
+"desc": "Contract Review"
+},
+{
+"code": "Z_INQ",
+"desc": "Customer Inquiry"
+},
+{
+"code": "Z_MOM",
+"desc": "Meeting Minutes"
+},
+{
+"code": "Z_PIC",
+"desc": "Picture"
+},
+{
+"code": "Z_PPT",
+"desc": "Presentation"
+}
+]

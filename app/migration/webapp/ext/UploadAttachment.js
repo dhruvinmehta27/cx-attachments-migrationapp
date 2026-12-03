@@ -1,66 +1,41 @@
 sap.ui.define([
   "sap/m/MessageToast",
   "sap/m/MessageBox",
-  "sap/m/BusyDialog"
-], function (MessageToast, MessageBox, BusyDialog) {
+  "sap/m/BusyDialog",
+  "sap/m/Dialog",
+  "sap/m/Button",
+  "sap/m/Table",
+  "sap/m/Column",
+  "sap/m/ColumnListItem",
+  "sap/m/Text",
+  "sap/m/Label",
+  "sap/m/ComboBox",
+  "sap/ui/core/ListItem",
+  "sap/ui/model/json/JSONModel"
+], function (MessageToast, MessageBox, BusyDialog, Dialog, Button, Table, Column, ColumnListItem, Text, Label, ComboBox, ListItem, JSONModel) {
   "use strict";
 
-  // From whatever the Fiori elements runtime hands the custom-action handler,
-  // find the attachments table (to refresh after upload) and the owning account
-  // context (the table on the Object Page is bound with the account as its
-  // binding context; the Accounts key is `ObjectID as ID`).
-  function findTableAndAccount(args) {
+  // Find the owning account context (the Accounts key is `ObjectID as ID`).
+  function findAccount(args) {
     for (var i = 0; i < args.length; i++) {
       var a = args[i];
       if (a && typeof a.getSource === "function") {
-        var c = a.getSource(), table = null, account = null;
+        var c = a.getSource();
         while (c) {
-          if (!table && typeof c.getBinding === "function" && (c.getBinding("items") || c.getBinding("rows"))) table = c;
-          if (!account && typeof c.getBindingContext === "function") {
+          if (typeof c.getBindingContext === "function") {
             var bc = c.getBindingContext();
-            if (bc && (bc.getProperty("ID") || bc.getProperty("ObjectID"))) account = bc;
+            if (bc && (bc.getProperty("ID") || bc.getProperty("ObjectID"))) return bc;
           }
           c = c.getParent && c.getParent();
         }
-        if (table || account) return { table: table, account: account };
       }
-      if (a && typeof a.getProperty === "function" && (a.getProperty("ID") || a.getProperty("ObjectID"))) {
-        return { table: null, account: a };
-      }
+      if (a && typeof a.getProperty === "function" && (a.getProperty("ID") || a.getProperty("ObjectID"))) return a;
     }
-    return { table: null, account: null };
+    return null;
   }
 
-  // Approuter CSRF token (reused for the POST uploads). No-op locally.
-  function csrfToken() {
-    return fetch("/migration/", { headers: { "x-csrf-token": "fetch" }, credentials: "include" })
-      .then(function (r) { return r.headers.get("x-csrf-token") || ""; })
-      .catch(function () { return ""; });
-  }
-
-  function uploadOne(accountId, file, token) {
-    return fetch("/migration/upload/account/" + encodeURIComponent(accountId), {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        "x-csrf-token": token,
-        "x-file-name": encodeURIComponent(file.name),
-        "Content-Type": file.type || "application/octet-stream"
-      },
-      body: file
-    }).then(function (r) {
-      if (r.ok) return r.json();
-      return r.json().then(
-        function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); },
-        function () { throw new Error("HTTP " + r.status); }
-      );
-    });
-  }
-
+  // Re-read the attachments list by refreshing the MDC table's row binding.
   function refresh() {
-    // Re-read the attachments list by refreshing the MDC table's row binding.
-    // This is the one method verified to actually re-fetch (requestSideEffects
-    // on the page context does not reliably refresh this navigation table).
     try {
       var done = false;
       sap.ui.core.Element.registry.forEach(function (el) {
@@ -74,11 +49,133 @@ sap.ui.define([
     } catch (e) { return false; }
   }
 
+  // Load the C4C document type codes once (shipped as a static JSON with the app).
+  var _typesPromise;
+  function loadTypes() {
+    if (!_typesPromise) {
+      var url = sap.ui.require.toUrl("cx/migration/attachments/ext/typeCodes.json");
+      _typesPromise = fetch(url)
+        .then(function (r) { return r.json(); })
+        .catch(function () { return [{ code: "10001", desc: "Standard Attachment" }]; });
+    }
+    return _typesPromise;
+  }
+
+  // Approuter CSRF token, reused for the POST uploads. No-op locally.
+  function csrfToken() {
+    return fetch("/migration/", { headers: { "x-csrf-token": "fetch" }, credentials: "include" })
+      .then(function (r) { return r.headers.get("x-csrf-token") || ""; })
+      .catch(function () { return ""; });
+  }
+
+  function uploadOne(accountId, file, token, typeCode) {
+    return fetch("/migration/upload/account/" + encodeURIComponent(accountId), {
+      method: "POST",
+      credentials: "include",
+      headers: {
+        "x-csrf-token": token,
+        "x-file-name": encodeURIComponent(file.name),
+        "x-type-code": typeCode || "",
+        "Content-Type": file.type || "application/octet-stream"
+      },
+      body: file
+    }).then(function (r) {
+      if (r.ok) return r.json();
+      return r.json().then(
+        function (j) { throw new Error((j && j.error) || ("HTTP " + r.status)); },
+        function () { throw new Error("HTTP " + r.status); }
+      );
+    });
+  }
+
+  function doUpload(rows, files, accountId) {
+    var oBusy = new BusyDialog({ text: "Uploading " + files.length + " file(s)…" });
+    oBusy.open();
+    csrfToken().then(function (token) {
+      var done = 0, failed = 0;
+      // Sequential — gentle on C4C and keeps each upload attributable.
+      return files.reduce(function (p, file, i) {
+        return p.then(function () {
+          return uploadOne(accountId, file, token, rows[i].typeCode).then(function () { done++; }, function () { failed++; });
+        });
+      }, Promise.resolve()).then(function () {
+        oBusy.close(); oBusy.destroy();
+        refresh();
+        setTimeout(refresh, 2500);
+        if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
+        else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
+      });
+    }).catch(function (e) {
+      oBusy.close(); oBusy.destroy();
+      MessageBox.error("Upload failed: " + e.message);
+    });
+  }
+
+  // Dialog listing the chosen files, each with a searchable document-type picker,
+  // so the user assigns the correct C4C type before the upload runs.
+  function openTypeDialog(files, accountId) {
+    loadTypes().then(function (types) {
+      var oModel = new JSONModel({
+        types: types,
+        files: files.map(function (f) { return { name: f.name, typeCode: "10001" }; })
+      });
+
+      var oTable = new Table({ inset: false, growing: false });
+      oTable.addColumn(new Column({ header: new Label({ text: "File" }) }));
+      oTable.addColumn(new Column({ header: new Label({ text: "Document Type" }), width: "24rem" }));
+      oTable.bindItems({
+        path: "/files",
+        template: new ColumnListItem({
+          vAlign: "Middle",
+          cells: [
+            new Text({ text: "{name}" }),
+            new ComboBox({
+              width: "24rem",
+              selectedKey: "{typeCode}",
+              showSecondaryValues: true,
+              filterSecondaryValues: true,
+              items: {
+                path: "/types",
+                template: new ListItem({ key: "{code}", text: "{desc}", additionalText: "{code}" })
+              }
+            })
+          ]
+        })
+      });
+
+      var oDialog = new Dialog({
+        title: "Upload " + files.length + " file" + (files.length === 1 ? "" : "s"),
+        contentWidth: "46rem",
+        draggable: true,
+        resizable: true,
+        content: [oTable],
+        beginButton: new Button({
+          text: "Upload",
+          type: "Emphasized",
+          press: function () {
+            var rows = oModel.getProperty("/files");
+            if (rows.some(function (r) { return !r.typeCode; })) {
+              MessageBox.warning("Please pick a document type for every file.");
+              return;
+            }
+            oDialog.close();
+            doUpload(rows, files, accountId);
+          }
+        }),
+        endButton: new Button({ text: "Cancel", press: function () { oDialog.close(); } }),
+        afterClose: function () { oDialog.destroy(); }
+      });
+      oDialog.setModel(oModel);
+      oDialog.addStyleClass("sapUiContentPadding");
+      oDialog.open();
+    });
+  }
+
   return {
-    /** Upload one or more files as attachments of the current account. */
+    /** Pick files, let the user set each file's document type, then upload. */
     onUpload: function () {
-      var found = findTableAndAccount(arguments);
-      var accountId = found.account && (found.account.getProperty("ID") || found.account.getProperty("ObjectID"));
+      var account = findAccount(arguments);
+      var accountId = account && (account.getProperty("ID") || account.getProperty("ObjectID"));
       if (!accountId) {
         MessageBox.error("Could not determine the account to upload to.");
         return;
@@ -94,30 +191,7 @@ sap.ui.define([
         var files = Array.prototype.slice.call(input.files || []);
         input.remove();
         if (!files.length) return;
-
-        var oBusy = new BusyDialog({ text: "Uploading " + files.length + " file(s)…" });
-        oBusy.open();
-
-        csrfToken().then(function (token) {
-          var done = 0, failed = 0;
-          // Sequential — gentle on C4C and keeps each upload attributable.
-          return files.reduce(function (p, file) {
-            return p.then(function () {
-              return uploadOne(accountId, file, token).then(function () { done++; }, function () { failed++; });
-            });
-          }, Promise.resolve()).then(function () {
-            oBusy.close(); oBusy.destroy();
-            // Refresh now, and again shortly after - C4C can take a moment to
-            // make a just-uploaded attachment queryable.
-            refresh();
-            setTimeout(refresh, 2500);
-            if (failed) MessageBox.warning(done + " uploaded, " + failed + " failed.");
-            else MessageToast.show(done + " file" + (done === 1 ? "" : "s") + " uploaded.");
-          });
-        }).catch(function (e) {
-          oBusy.close(); oBusy.destroy();
-          MessageBox.error("Upload failed: " + e.message);
-        });
+        openTypeDialog(files, accountId);
       };
 
       input.click();

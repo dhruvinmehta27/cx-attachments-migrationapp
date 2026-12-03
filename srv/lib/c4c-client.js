@@ -248,7 +248,7 @@ class C4CClient {
    * @param {string} parentId  the parent record's C4C ObjectID
    * @param {{name:string, buffer:Buffer}} file
    */
-  async uploadAttachment(type, parentId, { name, buffer }) {
+  async uploadAttachment(type, parentId, { name, buffer, typeCode } = {}) {
     const b64 = Buffer.isBuffer(buffer) ? buffer.toString('base64') : String(buffer || '');
     const t = String(type || '').toLowerCase();
     const entries = { ParentObjectID: parentId, Name: name, Binary: b64 };
@@ -263,9 +263,11 @@ class C4CClient {
       quote: 'SalesQuoteAttachmentFolderCollection',
     }[t];
     if (!coll) throw Object.assign(new Error(`Unknown object type: ${type}`), { statusCode: 400 });
-    // Document type so the attachment shows in C4C's native Attachments tab
-    // (10001 = Standard Attachment). Override with C4C_ATTACHMENT_TYPECODE.
-    entries.TypeCode = process.env.C4C_ATTACHMENT_TYPECODE || '10001';
+    // Document type so the attachment shows in C4C's native Attachments tab.
+    // Use the type the user picked on upload; else the default
+    // (10001 = Standard Attachment, overridable via C4C_ATTACHMENT_TYPECODE).
+    entries.TypeCode = (typeCode && String(typeCode).trim())
+      || process.env.C4C_ATTACHMENT_TYPECODE || '10001';
     const c4c = await this.connect();
     return c4c.run(INSERT.into(c4c.entities[coll]).entries(entries));
   }
