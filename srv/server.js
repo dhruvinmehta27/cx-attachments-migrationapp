@@ -270,16 +270,35 @@ cds.on('bootstrap', (app) => {
     cds.log('panel').info('Standalone panel served at /panel/index.html (dev/hybrid)');
   }
 
-  const panelAuth = (req, res) => {
+  // Cache business-id -> ObjectID (object IDs are stable).
+  const objectIdCache = new Map();
+  const OBJECTID_RE = /^[0-9A-Fa-f]{20,40}$/;
+
+  const panelAuth = async (req, res) => {
     const type = String(req.params.type || '').toLowerCase();
-    const id = String(req.params.id || '');
+    const rawId = String(req.params.id || '');
     if (!userC4C.TYPES[type]) { res.status(400).json({ error: `Unknown type "${type}"` }); return null; }
-    if (!VALID_OBJECTID.test(id)) { res.status(400).json({ error: 'Invalid record id' }); return null; }
+    if (!rawId) { res.status(400).json({ error: 'Missing record id' }); return null; }
     const jwt = getJwt(req);
     // OBO always needs the user's Azure AD token (X-user-token). No technical
     // fallback here — that's what the Fiori apps' routes are for.
     if (!jwt) { res.status(401).json({ error: 'Not authenticated — sign in first.' }); return null; }
-    return { type, id, jwt };
+
+    // C4C mashup ports expose the business id (e.g. Account number), not the
+    // ObjectID the attachments API needs. If what we got is not an ObjectID,
+    // resolve it (and cache the result).
+    let id = rawId;
+    if (!OBJECTID_RE.test(rawId)) {
+      const key = type + ':' + rawId;
+      id = objectIdCache.get(key);
+      if (!id) {
+        try { id = await userC4C.resolveObjectId(jwt, type, rawId); }
+        catch (e) { panelError(res, e, 'Resolve id'); return null; }
+        if (!id) { res.status(404).json({ error: `No ${type} found for ID "${rawId}"` }); return null; }
+        objectIdCache.set(key, id);
+      }
+    }
+    return { type, id, rawId, jwt };
   };
 
   const panelError = (res, e, action) => {
@@ -303,7 +322,7 @@ cds.on('bootstrap', (app) => {
 
   // List a record's attachments (metadata only).
   app.get('/migration/panel/:type/:id/attachments', async (req, res) => {
-    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ctx = await panelAuth(req, res); if (!ctx) return;
     try {
       const rows = await userC4C.listAttachments(ctx.jwt, ctx.type, ctx.id);
       res.json({ type: ctx.type, id: ctx.id, count: rows.length, attachments: rows.map(r => toPanelRow(r, ctx.type, ctx.id)) });
@@ -312,7 +331,7 @@ cds.on('bootstrap', (app) => {
 
   // Download one attachment.
   app.get('/migration/panel/:type/:id/download/:attId', async (req, res) => {
-    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ctx = await panelAuth(req, res); if (!ctx) return;
     const attId = String(req.params.attId || '');
     if (!VALID_OBJECTID.test(attId)) return res.status(400).send('Invalid attachment id');
     try {
@@ -327,7 +346,7 @@ cds.on('bootstrap', (app) => {
 
   // Download all of a record's attachments as a zip.
   app.get('/migration/panel/:type/:id/download-all', async (req, res) => {
-    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ctx = await panelAuth(req, res); if (!ctx) return;
     try {
       await streamRecordZip(res, ctx.jwt, ctx.type, ctx.id, `${ctx.type}_${ctx.id}`);
     } catch (e) { panelError(res, e, 'Download all'); }
@@ -338,7 +357,7 @@ cds.on('bootstrap', (app) => {
   app.post('/migration/panel/:type/:id/upload',
     express.raw({ type: () => true, limit: '60mb' }),
     async (req, res) => {
-      const ctx = panelAuth(req, res); if (!ctx) return;
+      const ctx = await panelAuth(req, res); if (!ctx) return;
       const name = decodeURIComponent(String(req.headers['x-file-name'] || '')).trim();
       if (!name) return res.status(400).json({ error: 'Missing X-File-Name header' });
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
@@ -353,7 +372,7 @@ cds.on('bootstrap', (app) => {
 
   // Download a chosen subset of a record's attachments as a zip (per-user / OBO).
   app.post('/migration/panel/:type/:id/download-selected', express.json(), async (req, res) => {
-    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ctx = await panelAuth(req, res); if (!ctx) return;
     const ids = Array.isArray(req.body && req.body.ids) ? req.body.ids.map(String) : [];
     if (!ids.length) return res.status(400).json({ error: 'No attachments selected' });
     try {
@@ -363,7 +382,7 @@ cds.on('bootstrap', (app) => {
 
   // Delete one attachment (per-user / OBO).
   app.post('/migration/panel/:type/:id/delete/:attId', express.json(), async (req, res) => {
-    const ctx = panelAuth(req, res); if (!ctx) return;
+    const ctx = await panelAuth(req, res); if (!ctx) return;
     const attId = String(req.params.attId || '');
     if (!VALID_OBJECTID.test(attId)) return res.status(400).json({ error: 'Invalid attachment id' });
     try {

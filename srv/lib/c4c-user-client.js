@@ -183,6 +183,27 @@ async function uploadAttachment(userJwt, type, parentId, { name, buffer, typeCod
   return rowsOf(await res.json())[0] || {};
 }
 
+// The parent collection's human-readable key field, per object type. Used to
+// resolve a business id (e.g. an Account number) to the C4C ObjectID (UUID),
+// since C4C mashup ports expose the business id, not the ObjectID.
+const KEY_FIELD = { account: 'AccountID', opportunity: 'ID', quote: 'ID', rfq: 'ID' };
+
+async function resolveObjectId(userJwt, type, externalId) {
+  const t = String(type || '').toLowerCase();
+  const cfg = typeConfig(t);
+  const field = KEY_FIELD[t] || 'ID';
+  const dest = await getDestination(userJwt);
+  const safe = String(externalId).replace(/'/g, "''");
+  const url = `${dest.base}${cfg.base}/${cfg.parent}?$top=1&$select=ObjectID&$format=json&$filter=${encodeURIComponent(field + " eq '" + safe + "'")}`;
+  const res = await fetch(url, { headers: { Authorization: dest.authHeader, Accept: 'application/json' } });
+  if (!res.ok) {
+    const b = (await res.text()).slice(0, 300);
+    throw Object.assign(new Error(`Resolve ${t} id failed (HTTP ${res.status}): ${b}`), { statusCode: res.status });
+  }
+  const rows = rowsOf(await res.json());
+  return (rows[0] && rows[0].ObjectID) || null;
+}
+
 // Delete one attachment (key-addressed on the folder collection), as the user.
 async function deleteAttachment(userJwt, type, parentId, attachmentId) {
   const cfg = typeConfig(type);
@@ -215,6 +236,7 @@ module.exports = {
   getAttachment,
   uploadAttachment,
   deleteAttachment,
+  resolveObjectId,
   decodeBinary,
   _internals: { getDestination, rowsOf },
 };
