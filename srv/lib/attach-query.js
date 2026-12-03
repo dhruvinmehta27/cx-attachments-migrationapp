@@ -129,9 +129,16 @@ function applyOrderBy(rows, orderBy) {
     field: o.ref ? o.ref[o.ref.length - 1] : undefined,
     dir: (o.sort || 'asc').toLowerCase() === 'desc' ? -1 : 1
   })).filter(k => k.field);
+  // C4C dates arrive as "/Date(ms)/" — unwrap to a number so they sort
+  // chronologically, not lexicographically.
+  const toSortable = (v) => {
+    if (v == null) return v;
+    const m = String(v).match(/\/Date\((-?\d+)/);
+    return m ? Number(m[1]) : v;
+  };
   return rows.map((r, i) => [r, i]).sort(([a, ia], [b, ib]) => {
     for (const { field, dir } of keys) {
-      const av = a[field], bv = b[field];
+      const av = toSortable(a[field]), bv = toSortable(b[field]);
       if (av == null && bv == null) continue;
       if (av == null) return 1;
       if (bv == null) return -1;

@@ -97,6 +97,7 @@ annotate MigrationService.Attachments with @(
       { Value: fileSizeKB, Label: 'Size (kB)' },
       { Value: category, Label: 'Category' },
       { Value: createdAt, Label: 'Created On' },
+      { Value: createdBy, Label: 'Created By' },
       {
         $Type: 'UI.DataFieldForAction',
         Action: 'MigrationService.migrate',
