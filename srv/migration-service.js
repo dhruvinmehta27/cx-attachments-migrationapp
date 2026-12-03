@@ -347,7 +347,7 @@ module.exports = class MigrationService extends cds.ApplicationService {
         if (!single && !wantsContent) {
           const accountObjectID = req.params?.[0]?.ID ?? req.params?.[0];
           const rawOpts = req._?.req?.query || req.req?.query || req._?.odataReq?.query || {};
-          cds.log('attach').info('attachments LIST nav', {
+          cds.log('attach').warn('attachments LIST nav', {
             account: accountObjectID,
             orderby: rawOpts.$orderby,
             top: rawOpts.$top,

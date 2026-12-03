@@ -113,6 +113,18 @@ annotate MigrationService.Attachments with @(
   }
 );
 
+// Force Fiori Elements to issue server-side $orderby for the attachments table.
+// Without an explicit SortRestrictions annotation, FE never sends $orderby for
+// this (custom-handler, navigation-backed) entity, so clicking Sort does
+// nothing. Listing non-sortable properties makes CAP actually emit the
+// capability (Sortable defaults to true and is otherwise dropped), which tells
+// FE every other column is sortable - handled in-memory by applyQuery.
+annotate MigrationService.Attachments with @(
+  Capabilities.SortRestrictions: {
+    NonSortableProperties: [ content, downloadUrl ]
+  }
+);
+
 // Destructive C4C deletes ask for confirmation before running, and refresh
 // the account's attachment list once done.
 annotate MigrationService.Accounts actions {
