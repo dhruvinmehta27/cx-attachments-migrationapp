@@ -113,7 +113,8 @@
           new Button({ text: "Download", icon: "sap-icon://download", tooltip: "Download selected", press: downloadSelected }),
           new Button({ text: "Delete", icon: "sap-icon://delete", press: onDelete }),
           new Button({ text: "Download all", icon: "sap-icon://download", press: function () { downloadBlob(base + "/download-all", type + "_" + id + ".zip"); } }),
-          new Button({ icon: "sap-icon://refresh", tooltip: "Refresh", press: load })
+          new Button({ icon: "sap-icon://refresh", tooltip: "Refresh", press: load }),
+          new Button({ icon: "sap-icon://log", tooltip: "Sign out", press: signOut })
         ] }),
         columns: [
           new Column({ header: new Label({ text: "File Name" }) }),
@@ -308,6 +309,18 @@
           } }).addStyleClass("sapUiSmallMarginTop"));
         }
         oApp.to(gatePage.getId());
+      }
+      function signOut() {
+        // Local sign-out: clear the cached MSAL session and return to the gate.
+        try {
+          Object.keys(localStorage).forEach(function (k) {
+            if (/^msal\./i.test(k) || k.indexOf(AZURE_CLIENT_ID) >= 0) localStorage.removeItem(k);
+          });
+        } catch (e) { /* ignore */ }
+        try { if (pca.setActiveAccount) pca.setActiveAccount(null); } catch (e) { /* ignore */ }
+        account = null;
+        model.setProperty("/rows", []);
+        showGate("Signed out. Please sign in to view the documents for this " + (LABEL[type] || type) + ".", true);
       }
       function start() {
         var who = account && (account.name || account.username);
