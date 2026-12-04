@@ -158,7 +158,8 @@
         var d = parseC4CDate(a.createdAt);
         return {
           id: a.id, fileName: a.fileName, documentType: a.documentType || "", mimeType: a.mimeType || "",
-          fileSizeKB: a.fileSizeKB != null ? a.fileSizeKB : "", createdBy: a.createdBy || "",
+          fileSizeKB: (a.fileSizeKB != null && a.fileSizeKB !== "") ? Math.round(Number(a.fileSizeKB)).toLocaleString() : "",
+          createdBy: a.createdBy || "",
           createdOnText: d ? d.toLocaleString() : "", _ts: d ? d.getTime() : 0
         };
       }
