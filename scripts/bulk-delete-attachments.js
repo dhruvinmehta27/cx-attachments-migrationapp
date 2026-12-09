@@ -292,21 +292,43 @@ async function main() {
     console.log(`DRY RUN — nothing will be deleted.`);
     console.log(`Wrote plan of ${ids.length} rows to: ${planPath}`);
 
-    // Verify a small sample really exists in C4C by navigating from the parent
-    // account (the attachment collection can't be queried at the root).
-    const check = records.slice(0, Math.min(10, records.length));
-    console.log(`Verifying ${check.length} sample attachments against C4C (via parent account)…`);
-    let found = 0, missing = 0, errored = 0, skipped = 0;
-    for (const rec of check) {
-      if (!rec.accountId) { skipped++; console.log(`   ? ${rec.id}  (no account id in row — can't verify via navigation)`); continue; }
-      try {
-        const row = await c4c.getAttachment(rec.accountId, rec.id);
-        if (row) { found++; console.log(`   ✓ ${rec.id}  ${row.Name || ''}`); }
-        else { missing++; console.log(`   ✗ ${rec.id}  (not found under account ${rec.accountId})`); }
-      } catch (e) { errored++; console.log(`   ! ${rec.id}  (${e.message})`); }
+    // Factor in the resume log, so the sample verifies attachments that SHOULD
+    // still exist — not ones a previous run already deleted (which is why a
+    // naive "first 10 rows" check reads 0-found on a resume).
+    const donePath = path.resolve(args.done || 'bulk-delete.done');
+    const alreadyDone = fs.existsSync(donePath)
+      ? new Set(fs.readFileSync(donePath, 'utf8').split('\n').map(s => s.trim()).filter(Boolean))
+      : new Set();
+    const remaining = records.filter(r => !alreadyDone.has(r.id));
+    console.log(`Resume log       : ${donePath}`);
+    console.log(`Already deleted  : ${alreadyDone.size} total  |  of this file: ${records.length - remaining.length}  |  still remaining: ${remaining.length}`);
+
+    // Verify a sample of the REMAINING (not-yet-deleted) attachments by
+    // navigating from the parent account.
+    const pool = remaining.filter(r => r.accountId);
+    const check = pool.slice(0, Math.min(10, pool.length));
+    if (!check.length) {
+      console.log(remaining.length
+        ? `No remaining rows carry an account id to verify.`
+        : `Nothing remaining — every row in this file is already in the done-log. (All deleted already.)`);
+    } else {
+      console.log(`Verifying ${check.length} sample REMAINING attachments against C4C (via parent account)…`);
+      let found = 0, missing = 0, errored = 0;
+      for (const rec of check) {
+        try {
+          const row = await c4c.getAttachment(rec.accountId, rec.id);
+          if (row) { found++; console.log(`   ✓ ${rec.id}  ${row.Name || ''}`); }
+          else { missing++; console.log(`   ✗ ${rec.id}  (not found under account ${rec.accountId})`); }
+        } catch (e) { errored++; console.log(`   ! ${rec.id}  (${e.message})`); }
+      }
+      console.log(`Sample check (remaining): ${found} found, ${missing} missing, ${errored} errored.`);
+      if (found === 0 && missing === check.length) {
+        console.log(`\n⚠  None of the remaining sample exists under its mapped account. Either these were`);
+        console.log(`   already removed another way, or the attachment↔account mapping is off — investigate`);
+        console.log(`   before executing (deleting non-existent keys is harmless, just pointless).`);
+      }
     }
-    console.log(`Sample check: ${found} found, ${missing} missing, ${errored} errored, ${skipped} skipped.`);
-    console.log(`\nIf that looks right, delete in batches — re-run the SAME command for each batch`);
+    console.log(`\nIf that looks right, delete in batches — re-run the SAME command with --execute`);
     console.log(`(the done-log advances automatically):`);
     console.log(`   … --execute --limit 1                   (delete one first, as a test)`);
     console.log(`   … --execute --limit 5000 --concurrency 8 (then the next 5000 each run)`);
