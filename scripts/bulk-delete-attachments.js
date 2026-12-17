@@ -363,11 +363,11 @@ async function main() {
   console.log(`This run will delete ${todo.length}${args.limit ? ` (batch size ${args.limit})` : ''}. Concurrency: ${args.concurrency}`);
   console.log('Press Ctrl+C to stop — progress is saved; re-run the same command for the next batch.\n');
 
-  let deleted = 0, gone = 0, failed = 0;
+  let deleted = 0, gone = 0, failed = 0, processed = 0;
   const started = Date.now();
 
   const MAX_ATTEMPTS = 6; // backoff 0.5,1,2,4,8s — rides out transient TSS.INTEGRATION locks
-  await pool(todo, args.concurrency, async (rec) => {
+  async function deleteOne(rec) {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         await c4c.deleteAttachment(rec.id, rec.accountId);
@@ -379,10 +379,32 @@ async function main() {
         await sleep(500 * 2 ** (attempt - 1)); // 0.5s,1s,2s,4s,8s backoff
       }
     }
-  }, (d, total) => {
-    const rate = d / ((Date.now() - started) / 1000);
-    const eta = rate > 0 ? Math.round((total - d) / rate) : '?';
-    console.log(`  ${d}/${total}  (deleted ${deleted}, already-gone ${gone}, failed ${failed})  ~${rate.toFixed(1)}/s  ETA ${eta}s`);
+  }
+
+  // C4C locks the PARENT ACCOUNT while deleting one of its attachments, so two
+  // concurrent deletes of attachments under the same account self-lock
+  // ("object locked by TSS.INTEGRATION"). Group by account and run each account's
+  // attachments strictly serially; --concurrency then parallelises across
+  // DIFFERENT accounts, which don't contend.
+  const groups = new Map();
+  for (const rec of todo) {
+    const key = rec.accountId || `__noacct__:${rec.id}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(rec);
+  }
+  const groupList = [...groups.values()];
+  console.log(`Grouped into ${groupList.length} account(s); deletes within an account run serially.\n`);
+
+  await pool(groupList, args.concurrency, async (group) => {
+    for (const rec of group) {
+      await deleteOne(rec);
+      processed++;
+      if (processed % 100 === 0) {
+        const rate = processed / ((Date.now() - started) / 1000);
+        const eta = rate > 0 ? Math.round((todo.length - processed) / rate) : '?';
+        console.log(`  ${processed}/${todo.length}  (deleted ${deleted}, already-gone ${gone}, failed ${failed})  ~${rate.toFixed(1)}/s  ETA ${eta}s`);
+      }
+    }
   });
 
   doneStream.end(); errStream.end(); resultsStream.end();
